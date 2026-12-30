@@ -197,3 +197,11 @@ button,.upload-button{touch-action:manipulation}
 .unit-switch button.active{background:#fffdfa;color:#6f5538;box-shadow:0 1px 4px #30251f12}
 @media(max-width:850px){.avatar-full-reference{height:min(420px,62vh)}.avatar-empty-reference{min-height:300px}}
 @media(max-width:480px){.avatar-full-reference{height:min(370px,58vh)}.avatar-empty-reference{min-height:260px;padding:22px 16px}.avatar-empty-reference h3{font-size:26px}}
+
+
+/* Clear, touch-friendly wardrobe item editor */
+.item-edit-modal h2{margin-bottom:24px}
+.item-edit-modal label{color:var(--muted);font-size:11px}
+.item-edit-modal input{width:100%;border:1px solid var(--line);background:#fff;padding:13px;color:var(--ink);outline:none}
+.item-edit-modal input:focus{border-color:var(--gold)}
+.item-edit-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:24px}
