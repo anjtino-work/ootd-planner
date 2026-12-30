@@ -139,3 +139,10 @@ button,.upload-button{touch-action:manipulation}
   .control-bottom > span { font-size:9px; }
   .planner-link { margin-top:10px; font-size:9px; }
 }
+
+/* Wardrobe item editing controls */
+.closet-meta .item-actions{position:absolute;right:7px;bottom:9px;display:flex;align-items:center;gap:3px}
+.closet-meta .item-actions button{position:static;display:grid;place-items:center;width:26px;height:26px;padding:4px;border:0;background:transparent;color:#9a8c7d}
+.closet-meta .item-actions button:active{background:#eee8de}
+.closet-meta b{padding-right:55px}
+@media(max-width:480px){.closet-meta .item-actions{right:5px;bottom:6px}.closet-meta .item-actions button{width:24px;height:24px}.closet-meta b{padding-right:48px}}
