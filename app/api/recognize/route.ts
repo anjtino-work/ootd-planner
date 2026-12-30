@@ -43,7 +43,8 @@ export async function POST(request: Request) {
     return NextResponse.json({
       name: typeof parsed.name === "string" ? parsed.name.slice(0, 80) : "New wardrobe piece",
       category,
-      subcategory: typeof parsed.subcategory === "string" ? parsed.subcategory.slice(0, 40) : "Other",\n      color: typeof parsed.color === "string" ? parsed.color.slice(0, 40) : null,
+      subcategory: typeof parsed.subcategory === "string" ? parsed.subcategory.slice(0, 40) : "Other",
+      color: typeof parsed.color === "string" ? parsed.color.slice(0, 40) : null,
       confidence: Math.max(0, Math.min(1, Number(parsed.confidence) || 0))
     });
   } catch (error) {
