@@ -172,7 +172,7 @@ export default function Home() {
       if(personError||!person?.signedUrl)throw new Error("Could not access your character image.");
       const garmentUrls=await Promise.all(selectedItems.map(async item=>{const {data,error}=await supabase.storage.from("wardrobe").createSignedUrl(item.original_path,600);if(error||!data?.signedUrl)throw new Error("Could not access "+item.name+".");return data.signedUrl;}));
       const {data:{session:current}}=await supabase.auth.getSession();
-      const response=await fetch("/api/try-on",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+current?.access_token},body:JSON.stringify({personImageUrl:person.signedUrl,garmentImageUrls,measurements:avatar})});
+      const response=await fetch("/api/try-on",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+current?.access_token},body:JSON.stringify({personImageUrl:person.signedUrl,garmentImageUrls:garmentUrls,measurements:avatar})});
       const result=await response.json();if(!response.ok)throw new Error(result.error||"The AI fitting room could not complete this request.");
       const bytes=Uint8Array.from(atob(result.imageBase64),c=>c.charCodeAt(0));
       const generatedFile=new File([bytes],"look-"+Date.now()+".png",{type:"image/png"});
