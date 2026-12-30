@@ -319,3 +319,15 @@ button,.upload-button{touch-action:manipulation}
   .stylist-plan-pieces>span{flex-basis:55px}
   .stylist-plan-pieces img,.stylist-plan-pieces svg{width:55px;height:65px}
 }
+
+
+/* Structured wardrobe editor: multi-select colours and category-aware garment types */
+.item-edit-modal select{width:100%;min-height:43px;padding:11px 12px;border:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-size:12px}
+.item-edit-modal .color-picker{min-width:0;margin:16px 0 18px;padding:13px;border:1px solid var(--line);background:#faf8f4}
+.item-edit-modal .color-picker legend{padding:0 5px;color:var(--muted);font-size:11px}
+.item-edit-modal .color-picker legend small{margin-left:5px;color:#a18b70;font-size:9px}
+.item-edit-modal .color-picker>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.item-edit-modal .color-picker label{display:flex;align-items:center;gap:7px;min-width:0;padding:8px 7px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:10px;cursor:pointer}
+.item-edit-modal .color-picker input{width:14px;height:14px;min-height:0;flex:0 0 auto;accent-color:#927d5d;padding:0}
+.item-edit-modal .color-picker label:has(input:checked){border-color:#927d5d;background:#eee8df}
+@media(max-width:480px){.item-edit-modal .color-picker>div{grid-template-columns:repeat(2,minmax(0,1fr))}}
