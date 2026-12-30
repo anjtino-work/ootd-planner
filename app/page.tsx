@@ -94,7 +94,7 @@ export default function Home() {
   async function uploadFiles(files:FileList|null){
     if(!supabase||!session?.user||!files?.length)return;
     const batch=Array.from(files);setBusy(true);setMessage("Preparing your wardrobe photos…");
-    let succeeded=0,aiCount=0;const failures:string[]=[];
+    let succeeded=0,aiCount=0,aiUnavailable=false;const failures:string[]=[];
     try{
       const counters:Record<Category,number>={Tops:0,Bottoms:0,Dresses:0,Outerwear:0,Shoes:0,Bags:0,Accessories:0};
       for(const category of categories){
