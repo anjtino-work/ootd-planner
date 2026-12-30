@@ -146,7 +146,7 @@ Return ONLY a JSON object with key "plans", an array of exactly 4 objects. Each 
     }).filter(plan => plan.itemIds.length >= 2);
     const finalPlans = plans.length >= 4 ? plans.slice(0, 4) : [
       ...plans,
-      ...fallbackPlans.filter(fallback => !plans.some(plan =>
+      ...fallbackPlans.filter(fallback => !plans.some((plan: { itemIds: string[] }) =>
         plan.itemIds.length === fallback.itemIds.length &&
         plan.itemIds.every(id => fallback.itemIds.includes(id))
       ))
