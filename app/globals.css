@@ -277,3 +277,45 @@ button,.upload-button{touch-action:manipulation}
     height: 100%;
   }
 }
+
+
+/* AI personal stylist: anchor-piece outfit planning */
+.stylist-modal{width:min(100%,620px);max-height:min(88vh,900px);overflow:auto;padding:30px}
+.stylist-modal h2{font-size:32px;margin:12px 0 20px}
+.stylist-anchor{display:flex;align-items:center;gap:14px;padding:12px;background:#f1ece3;border:1px solid var(--line);margin-bottom:18px}
+.stylist-anchor>img{width:66px;height:78px;object-fit:cover;background:#fffdfa}
+.stylist-anchor>div{display:grid;gap:5px;min-width:0}
+.stylist-anchor b{font:500 17px 'Playfair Display'}
+.stylist-anchor span{font-size:9px;color:#8b8177}
+.stylist-anchor small{font-size:9px;color:#927d5d}
+.stylist-mood{display:grid;gap:7px;color:var(--muted);font-size:10px;margin:14px 0 18px}
+.stylist-mood select{width:100%;padding:12px;border:1px solid var(--line);background:#fffdfa;color:var(--ink)}
+.stylist-loading{min-height:160px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;background:#f8f5ef;color:#927d5d;padding:24px}
+.stylist-loading b{font:500 19px 'Playfair Display';color:var(--ink)}
+.stylist-loading span{font-size:10px;color:var(--muted)}
+.stylist-plans{display:grid;gap:12px}
+.stylist-plan{padding:15px;background:#fffdfa;border:1px solid var(--line)}
+.stylist-plan-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.stylist-plan-top h3{font:500 21px 'Playfair Display';margin:7px 0 3px}
+.stylist-plan-top small{font-size:9px;color:#927d5d}
+.stylist-plan-top .primary{white-space:nowrap;padding:9px 11px;font-size:9px}
+.stylist-plan>p{font-size:10px;line-height:1.7;color:var(--muted);margin:12px 0}
+.stylist-plan-pieces{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px}
+.stylist-plan-pieces>span{flex:0 0 62px;display:grid;gap:5px;min-width:0}
+.stylist-plan-pieces img,.stylist-plan-pieces svg{width:62px;height:72px;object-fit:cover;background:#eee8df;color:#a99a86}
+.stylist-plan-pieces small{font-size:8px;line-height:1.35;color:#82766a;overflow-wrap:anywhere}
+.stylist-tip{padding:10px 12px;background:#f4f0e9;color:#796d60;font-size:9px;line-height:1.6}
+.stylist-tip b{color:#927d5d;margin-right:4px}
+.stylist-footer{display:flex;justify-content:flex-end;margin-top:16px}
+.stylist-footer button{min-height:40px}
+@media(max-width:600px){
+  .stylist-backdrop{align-items:end}
+  .stylist-modal{width:100%;max-height:92svh;padding:27px 17px calc(20px + env(safe-area-inset-bottom));border-radius:16px 16px 0 0}
+  .stylist-modal h2{font-size:29px}
+  .stylist-plan{padding:12px}
+  .stylist-plan-top{align-items:flex-start}
+  .stylist-plan-top h3{font-size:18px}
+  .stylist-plan-top .primary{padding:8px;font-size:8px}
+  .stylist-plan-pieces>span{flex-basis:55px}
+  .stylist-plan-pieces img,.stylist-plan-pieces svg{width:55px;height:65px}
+}
