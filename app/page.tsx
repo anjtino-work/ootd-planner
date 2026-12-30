@@ -169,7 +169,7 @@ export default function Home() {
     if(!supabase||!session?.user)return;
     if(!avatarImagePath){setMessage("Add a full-body character image in My Avatar before generating a try-on.");setTab("avatar");return;}
     if(!selectedItems.length){setMessage("Choose at least one clothing piece first.");return;}
-    if(selectedItems.length>3){setMessage("The current multi-garment model supports up to three pieces per generation.");return;}
+    if(selectedItems.length>20){setMessage("You can include up to 20 wardrobe pieces in one generated look. Remove a few items and try again.");return;}
     setGenerating(true);setMessage("Preparing your outfit for the AI fitting room…");
     try{
       const {data:person,error:personError}=await supabase.storage.from("wardrobe").createSignedUrl(avatarImagePath,600);
