@@ -134,7 +134,8 @@ export default function Home() {
         const category=guess&&guess.confidence>=0.5?guess.category:activeCategory;
         if(guess&&guess.confidence>=0.5)aiCount++;
         const name=guess&&guess.confidence>=0.5?guess.name:file.name.replace(/\.[^.]+$/,"");
-        const color=guess?.color||await detectColor(file);\n        const subcategory=guess?.subcategory||"Other";
+        const color=guess?.color||await detectColor(file);
+        const subcategory=guess?.subcategory||"Other";
         const code=prefix[category]+String(counters[category]).padStart(3,"0");
         const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
         const path=session.user.id+"/"+crypto.randomUUID()+"-"+safeName;
