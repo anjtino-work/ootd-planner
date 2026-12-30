@@ -1,0 +1,112 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { supabaseBrowser, supabaseConfigured } from "@/lib/supabase";
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Heart, LayoutGrid, LogOut, Plus, Search, Shirt, Sparkles, Trash2, UploadCloud, WandSparkles } from "lucide-react";
+
+type Category = "Tops" | "Bottoms" | "Dresses" | "Outerwear" | "Shoes" | "Bags" | "Accessories";
+type Item = { id:string; item_code:string; name:string; category:Category; color:string|null; original_path:string; is_favorite:boolean; imageUrl?:string };
+type Outfit = { id:string; name:string; occasion:string|null; is_favorite:boolean; created_at:string; itemIds?:string[] };
+type Event = { id:string; title:string; event_date:string; occasion:string|null; outfit_id:string|null };
+const categories:Category[]=["Tops","Bottoms","Dresses","Outerwear","Shoes","Bags","Accessories"];
+const prefix:Record<Category,string>={Tops:"T",Bottoms:"B",Dresses:"D",Outerwear:"O",Shoes:"S",Bags:"G",Accessories:"A"};
+
+export default function Home() {
+  const [session,setSession]=useState<any>(null), [email,setEmail]=useState(""), [password,setPassword]=useState(""), [authMode,setAuthMode]=useState<"signin"|"signup">("signin");
+  const [tab,setTab]=useState<"room"|"closet"|"planner"|"saved">("room"), [items,setItems]=useState<Item[]>([]), [outfits,setOutfits]=useState<Outfit[]>([]), [events,setEvents]=useState<Event[]>([]);
+  const [selected,setSelected]=useState<Partial<Record<Category,string>>>({}), [activeCategory,setActiveCategory]=useState<Category>("Tops");
+  const [busy,setBusy]=useState(false), [message,setMessage]=useState(""), [search,setSearch]=useState(""), [outfitName,setOutfitName]=useState("A new look");
+  const [eventDate,setEventDate]=useState(new Date().toISOString().slice(0,10)), [eventTitle,setEventTitle]=useState("Outfit plan"), [eventOccasion,setEventOccasion]=useState("Everyday");
+  const [showEvent,setShowEvent]=useState(false);
+  const supabase=useMemo(()=>supabaseConfigured()?supabaseBrowser():null,[]);
+  const signedIn=Boolean(session?.user);
+
+  useEffect(()=>{ if(!supabase)return; supabase.auth.getSession().then(({data})=>setSession(data.session)); const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,next)=>setSession(next)); return()=>subscription.unsubscribe(); },[supabase]);
+  useEffect(()=>{ if(signedIn) void loadData(); },[signedIn]);
+  async function loadData(){
+    if(!supabase)return; setBusy(true);
+    const [i,o,e]=await Promise.all([
+      supabase.from("wardrobe_items").select("*").order("created_at",{ascending:false}),
+      supabase.from("outfits").select("*").order("created_at",{ascending:false}),
+      supabase.from("planner_events").select("*").order("event_date",{ascending:true})
+    ]);
+    if(i.error||o.error||e.error){setMessage(i.error?.message||o.error?.message||e.error?.message||"Could not load your wardrobe.");}
+    const rows=(i.data||[]) as Item[];
+    const withUrls=await Promise.all(rows.map(async item=>{const {data}=await supabase.storage.from("wardrobe").createSignedUrl(item.original_path,3600);return {...item,imageUrl:data?.signedUrl};}));
+    setItems(withUrls); setOutfits((o.data||[]) as Outfit[]); setEvents((e.data||[]) as Event[]); setBusy(false);
+  }
+  async function authenticate(e:React.FormEvent){
+    e.preventDefault(); if(!supabase)return; setBusy(true); setMessage("");
+    const result=authMode==="signup"?await supabase.auth.signUp({email,password}):await supabase.auth.signInWithPassword({email,password});
+    if(result.error)setMessage(result.error.message); else if(authMode==="signup"&&!result.data.session)setMessage("Check your inbox to confirm your email, then sign in."); else setMessage("Welcome to your Lookbook.");
+    setBusy(false);
+  }
+  async function uploadFiles(files:FileList|null){
+    if(!supabase||!session?.user||!files?.length)return; setBusy(true);setMessage("");
+    try{
+      for(const file of Array.from(files)){
+        if(!file.type.startsWith("image/"))continue;
+        if(file.size>10*1024*1024)throw new Error(file.name+" is over the 10 MB limit.");
+        const category=activeCategory; const code=prefix[category]+String(items.filter(x=>x.category===category).length+1).padStart(2,"0");
+        const path=session.user.id+"/"+crypto.randomUUID()+"-"+file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+        const {error:uploadError}=await supabase.storage.from("wardrobe").upload(path,file,{contentType:file.type,upsert:false});
+        if(uploadError)throw uploadError;
+        const {error:insertError}=await supabase.from("wardrobe_items").insert({user_id:session.user.id,item_code:code,name:file.name.replace(/\.[^.]+$/,""),category,original_path:path});
+        if(insertError){await supabase.storage.from("wardrobe").remove([path]);throw insertError;}
+      }
+      setMessage("Your pieces are safely in the closet."); await loadData();
+    }catch(err){setMessage(err instanceof Error?err.message:"Upload failed. Please try again.");}
+    finally{setBusy(false);}
+  }
+  async function saveOutfit(){
+    if(!supabase||!session?.user)return; const ids=Object.values(selected).filter(Boolean) as string[];
+    if(!ids.length){setMessage("Choose at least one piece before saving.");return;}
+    setBusy(true);const {data,error}=await supabase.from("outfits").insert({user_id:session.user.id,name:outfitName}).select().single();
+    if(error||!data){setMessage(error?.message||"Could not save look.");setBusy(false);return;}
+    const {error:linkError}=await supabase.from("outfit_items").insert(ids.map(wardrobe_item_id=>({outfit_id:data.id,wardrobe_item_id,user_id:session.user.id})));
+    if(linkError){await supabase.from("outfits").delete().eq("id",data.id);setMessage(linkError.message);}else{setMessage("Look saved to your collection.");await loadData();}
+    setBusy(false);
+  }
+  async function addPlan(){
+    if(!supabase||!session?.user)return;const ids=Object.values(selected).filter(Boolean) as string[];
+    if(!ids.length){setMessage("Choose pieces and save the look before planning it.");return;}
+    setBusy(true);const {data:outfit,error}=await supabase.from("outfits").insert({user_id:session.user.id,name:outfitName,occasion:eventOccasion}).select().single();
+    if(error||!outfit){setMessage(error?.message||"Could not save outfit.");setBusy(false);return;}
+    const link=await supabase.from("outfit_items").insert(ids.map(wardrobe_item_id=>({outfit_id:outfit.id,wardrobe_item_id,user_id:session.user.id})));
+    const plan=link.error?link:await supabase.from("planner_events").insert({user_id:session.user.id,outfit_id:outfit.id,event_date:eventDate,title:eventTitle,occasion:eventOccasion});
+    if(plan.error)setMessage(plan.error.message);else{setMessage("Added to your planner.");setShowEvent(false);await loadData();}setBusy(false);
+  }
+  async function deleteItem(item:Item){
+    if(!supabase)return;setBusy(true);await supabase.from("wardrobe_items").delete().eq("id",item.id);await supabase.storage.from("wardrobe").remove([item.original_path]);setItems(v=>v.filter(x=>x.id!==item.id));setSelected(v=>{const next={...v};if(next[item.category]===item.id)delete next[item.category];return next;});setBusy(false);
+  }
+  async function toggleFavorite(item:Item){
+    if(!supabase)return;await supabase.from("wardrobe_items").update({is_favorite:!item.is_favorite}).eq("id",item.id);setItems(v=>v.map(x=>x.id===item.id?{...x,is_favorite:!x.is_favorite}:x));
+  }
+  async function deleteOutfit(id:string){if(!supabase)return;await supabase.from("outfits").delete().eq("id",id);setOutfits(v=>v.filter(x=>x.id!==id));}
+  async function openOutfit(id:string){
+    if(!supabase)return;const {data}=await supabase.from("outfit_items").select("wardrobe_item_id").eq("outfit_id",id);const outfit=outfits.find(x=>x.id===id);if(!data||!outfit)return;
+    const next:Partial<Record<Category,string>>={};for(const row of data){const item=items.find(x=>x.id===row.wardrobe_item_id);if(item)next[item.category]=item.id;}setSelected(next);setOutfitName(outfit.name);setTab("room");
+  }
+  const filtered=items.filter(x=>(x.name+" "+x.item_code+" "+(x.color||"")).toLowerCase().includes(search.toLowerCase()));
+  const selectedItems=categories.map(c=>items.find(i=>i.id===selected[c])).filter(Boolean) as Item[];
+  if(!supabaseConfigured())return <main className="setup"><div className="setup-card"><span className="eyebrow">THE LOOKBOOK · PRIVATE WARDROBE</span><h1>Your wardrobe,<br/><i>reimagined.</i></h1><p>Connect your Supabase project to begin. Add the project URL and publishable key to your local environment.</p><code>NEXT_PUBLIC_SUPABASE_URL</code><code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code><p className="muted">The project schema and private wardrobe bucket have been prepared.</p></div></main>;
+  if(!signedIn)return <main className="auth-shell"><div className="auth-brand"><span className="eyebrow">A PERSONAL STYLE JOURNAL</span><h1>THE<br/><i>LOOKBOOK</i></h1><p>Get dressed with intention.</p></div><form className="auth-card" onSubmit={authenticate}><span className="eyebrow">{authMode==="signin"?"WELCOME BACK":"YOUR STYLE STORY STARTS HERE"}</span><h2>{authMode==="signin"?"Sign in to your closet":"Create your account"}</h2><label>Email<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required autoComplete="email"/></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} minLength={6} required autoComplete={authMode==="signin"?"current-password":"new-password"}/></label><button className="primary wide" disabled={busy}>{busy?"Please wait…":authMode==="signin"?"Enter your Lookbook":"Create account"}</button>{message&&<p className="notice">{message}</p>}<button type="button" className="text-button" onClick={()=>{setAuthMode(authMode==="signin"?"signup":"signin");setMessage("");}}>{authMode==="signin"?"New here? Create an account":"Already have an account? Sign in"}</button><p className="fine">Your wardrobe is private to your account.</p></form></main>;
+
+  return <main className="app-shell">
+    <header className="topbar"><a className="wordmark" href="#" onClick={e=>{e.preventDefault();setTab("room")}}>THE <i>LOOKBOOK</i></a><div className="top-actions"><span className="user-email">{session.user.email}</span><button className="icon-button" title="Sign out" onClick={()=>supabase?.auth.signOut()}><LogOut size={17}/></button></div></header>
+    <div className="page-wrap"><aside className="sidebar"><div className="side-intro"><span className="eyebrow">YOUR PERSONAL WARDROBE</span><h2>Wear what<br/><i>feels like you.</i></h2><p>A little space to collect, combine and plan the pieces you love.</p></div><nav><button className={tab==="room"?"active":""} onClick={()=>setTab("room")}><WandSparkles/> Dressing room</button><button className={tab==="closet"?"active":""} onClick={()=>setTab("closet")}><Shirt/> My closet <small>{items.length}</small></button><button className={tab==="planner"?"active":""} onClick={()=>setTab("planner")}><CalendarDays/> Outfit planner</button><button className={tab==="saved"?"active":""} onClick={()=>setTab("saved")}><Heart/> Saved looks <small>{outfits.length}</small></button></nav><div className="sidebar-note"><Sparkles size={15}/><span>Your style, one thoughtful outfit at a time.</span></div></aside>
+    <section className="content">
+      {message&&<div className="toast" role="status">{message}<button onClick={()=>setMessage("")}>×</button></div>}
+      {tab==="room"&&<><div className="section-heading"><div><span className="eyebrow">THE DAILY EDIT</span><h1>Dressing <i>room</i></h1><p>Build a look from the pieces you already own.</p></div><button className="outline" onClick={()=>{setSelected({});setMessage("Your outfit selection has been reset.");}}>Reset look</button></div>
+        <div className="studio"><div className="studio-art"><div className="art-topline"><span>LOOK NO. 001</span><span>YOUR STYLE CANVAS</span></div><div className="canvas-empty"><div className="canvas-mark"><Sparkles size={26}/></div><h3>Your next look<br/><i>starts here.</i></h3><p>Select pieces from your wardrobe to compose an outfit.</p><div className="selected-chips">{selectedItems.length?selectedItems.map(x=><span key={x.id}>{x.name}</span>):<span>YOUR OUTFIT PREVIEW</span>}</div></div><div className="art-foot"><span>THE LOOKBOOK</span><span>01 / PERSONAL STYLE</span></div></div>
+          <div className="studio-controls"><div className="control-title"><span className="eyebrow">WARDROBE RAIL</span><span>{items.length} PIECES</span></div><div className="category-tabs">{categories.map(c=><button key={c} className={activeCategory===c?"chosen":""} onClick={()=>setActiveCategory(c)}>{c}</button>)}</div><div className="rail">{items.filter(x=>x.category===activeCategory).map(item=><button key={item.id} className={"rail-item "+(selected[activeCategory]===item.id?"picked":"")} onClick={()=>setSelected(v=>({...v,[activeCategory]:item.id}))}>{item.imageUrl?<img src={item.imageUrl} alt={item.name}/>:<div className="thumb-placeholder"><Shirt/></div>}<span>{item.item_code}</span><b>{item.name}</b>{selected[activeCategory]===item.id&&<em><Check size={12}/></em>}</button>)}{!items.some(x=>x.category===activeCategory)&&<div className="rail-empty"><span>Nothing here just yet.</span><button onClick={()=>setTab("closet")}>Add a piece <ChevronRight size={14}/></button></div>}</div><div className="control-bottom"><span>{selectedItems.length} pieces selected</span><button className="primary" onClick={saveOutfit} disabled={busy}>Save look <Heart size={15}/></button></div><button className="planner-link" onClick={()=>setShowEvent(true)}>Add this look to your planner <ChevronRight size={14}/></button></div></div>
+        <div className="render-note"><Sparkles size={17}/><div><b>Character styling studio</b><p>AI garment-to-character rendering is the next integration. Your selected pieces and photos are already stored securely; generated illustrations will be enabled after the image provider is configured.</p></div><span className="status-pill">IN DEVELOPMENT</span></div>
+      </>}
+      {tab==="closet"&&<><div className="section-heading"><div><span className="eyebrow">THE PIECES THAT MAKE YOU</span><h1>My <i>closet</i></h1><p>A digital home for the clothes you actually own.</p></div><label className="primary upload-button"><UploadCloud size={16}/> Add pieces<input type="file" accept="image/*" multiple onChange={e=>uploadFiles(e.target.files)} disabled={busy}/></label></div><div className="closet-tools"><div className="searchbox"><Search size={16}/><input placeholder="Search your wardrobe…" value={search} onChange={e=>setSearch(e.target.value)}/></div><span>{filtered.length} ITEMS</span></div><div className="filter-row">{categories.map(c=><button key={c} className={activeCategory===c?"chosen":""} onClick={()=>setActiveCategory(c)}>{c} <small>{items.filter(x=>x.category===c).length}</small></button>)}</div><div className="closet-grid">{filtered.filter(x=>x.category===activeCategory).map(item=><article className="closet-card" key={item.id}><div className="closet-photo">{item.imageUrl?<img src={item.imageUrl} alt={item.name}/>:<Shirt/>}<button className="favorite" onClick={()=>toggleFavorite(item)}><Heart size={16} fill={item.is_favorite?"currentColor":"none"}/></button></div><div className="closet-meta"><span>{item.item_code} · {item.category}</span><b>{item.name}</b><button onClick={()=>deleteItem(item)} aria-label={"Delete "+item.name}><Trash2 size={14}/></button></div></article>)}</div>{!items.length&&<div className="empty-state"><UploadCloud size={28}/><h3>Your closet is waiting.</h3><p>Upload a few clothing photos to start building your digital wardrobe.</p><label className="outline">Choose photos<input type="file" accept="image/*" multiple onChange={e=>uploadFiles(e.target.files)} hidden/></label></div>}</>}
+      {tab==="saved"&&<><div className="section-heading"><div><span className="eyebrow">YOUR PERSONAL ARCHIVE</span><h1>Saved <i>looks</i></h1><p>Outfits worth keeping close.</p></div></div><div className="saved-grid">{outfits.map(o=><article className="saved-card" key={o.id}><span className="eyebrow">LOOK · {new Date(o.created_at).toLocaleDateString()}</span><h3>{o.name}</h3><p>{o.occasion||"Personal style"}</p><div className="saved-actions"><button className="outline" onClick={()=>openOutfit(o.id)}>Wear this look</button><button className="icon-button" onClick={()=>deleteOutfit(o.id)}><Trash2 size={15}/></button></div></article>)}</div>{!outfits.length&&<div className="empty-state"><Heart size={27}/><h3>Your next signature look.</h3><p>Save an outfit in the dressing room and it will live here.</p></div>}</>}
+      {tab==="planner"&&<><div className="section-heading"><div><span className="eyebrow">A LITTLE PLAN, A LOT LESS WHAT-TO-WEAR</span><h1>Outfit <i>planner</i></h1><p>Give your future self one less decision to make.</p></div><button className="primary" onClick={()=>setShowEvent(true)}><Plus size={16}/> Plan a look</button></div><div className="planner-list">{events.map(ev=><article key={ev.id} className="planner-card"><div className="date-block"><b>{new Date(ev.event_date+"T12:00:00").getDate()}</b><span>{new Date(ev.event_date+"T12:00:00").toLocaleDateString(undefined,{month:"short"})}</span></div><div><h3>{ev.title}</h3><p>{ev.occasion||"Planned outfit"} · {ev.event_date}</p></div>{ev.outfit_id&&<button className="outline" onClick={()=>openOutfit(ev.outfit_id!)}>Open look</button>}</article>)}</div>{!events.length&&<div className="empty-state"><CalendarDays size={28}/><h3>Your calendar, with more intention.</h3><p>Plan an outfit from the dressing room to see it here.</p><button className="outline" onClick={()=>setShowEvent(true)}>Create a plan</button></div>}</>}
+    </section></div>
+    <nav className="mobile-nav"><button className={tab==="room"?"active":""} onClick={()=>setTab("room")}><WandSparkles/><span>Dress</span></button><button className={tab==="closet"?"active":""} onClick={()=>setTab("closet")}><Shirt/><span>Closet</span></button><button className={tab==="planner"?"active":""} onClick={()=>setTab("planner")}><CalendarDays/><span>Planner</span></button><button className={tab==="saved"?"active":""} onClick={()=>setTab("saved")}><Heart/><span>Saved</span></button></nav>
+    {showEvent&&<div className="modal-backdrop" onClick={()=>setShowEvent(false)}><form className="event-modal" onClick={e=>e.stopPropagation()} onSubmit={e=>{e.preventDefault();addPlan();}}><button type="button" className="modal-close" onClick={()=>setShowEvent(false)}>×</button><span className="eyebrow">MAKE SPACE FOR A GOOD OUTFIT</span><h2>Plan your <i>look.</i></h2><label>Plan name<input value={eventTitle} onChange={e=>setEventTitle(e.target.value)} required/></label><label>Date<input type="date" value={eventDate} onChange={e=>setEventDate(e.target.value)} required/></label><label>Occasion<select value={eventOccasion} onChange={e=>setEventOccasion(e.target.value)}><option>Everyday</option><option>Work</option><option>Casual</option><option>Travel</option><option>Formal</option><option>Date</option><option>Event</option></select></label><button className="primary wide" disabled={busy}>Save to planner</button></form></div>}
+  </main>;
+}
