@@ -24,7 +24,7 @@ export default function Home() {
   const [selected,setSelected]=useState<Partial<Record<Category,string>>>({}), [activeCategory,setActiveCategory]=useState<Category>("Tops");
   const [busy,setBusy]=useState(false), [message,setMessage]=useState(""), [search,setSearch]=useState(""), [outfitName,setOutfitName]=useState("A new look");
   const [eventDate,setEventDate]=useState(new Date().toISOString().slice(0,10)), [eventTitle,setEventTitle]=useState("Outfit plan"), [eventOccasion,setEventOccasion]=useState("Everyday");
-  const [showEvent,setShowEvent]=useState(false);
+  const [showEvent,setShowEvent]=useState(false);\n  const [editingItem,setEditingItem]=useState<Item|null>(null),[editName,setEditName]=useState(""),[editColor,setEditColor]=useState("");
   const supabase=useMemo(()=>supabaseConfigured()?supabaseBrowser():null,[]);
   const signedIn=Boolean(session?.user);
 
@@ -139,14 +139,16 @@ export default function Home() {
     }catch(err){setMessage(err instanceof Error?err.message:"The batch could not be completed.");}
     finally{setBusy(false);}
   }
-  async function renameItem(item:Item){
-    if(!supabase)return;
-    const name=window.prompt("Name this piece",item.name);if(name===null||!name.trim())return;
-    const color=window.prompt("Colour",item.color||"");if(color===null)return;
-    const {error}=await supabase.from("wardrobe_items").update({name:name.trim(),color:color.trim()||null}).eq("id",item.id);
-    if(error){setMessage(error.message);return;}
-    setItems(v=>v.map(x=>x.id===item.id?{...x,name:name.trim(),color:color.trim()||null}:x));
-    setMessage("Wardrobe details updated.");
+  function renameItem(item:Item){setEditingItem(item);setEditName(item.name);setEditColor(item.color||"");}
+  async function saveItemDetails(e:React.FormEvent){
+    e.preventDefault();if(!supabase||!editingItem)return;
+    const name=editName.trim(),color=editColor.trim();
+    if(!name){setMessage("Please give this piece a name.");return;}
+    setBusy(true);
+    const {error}=await supabase.from("wardrobe_items").update({name,color:color||null}).eq("id",editingItem.id);
+    if(error){setMessage("Could not rename this piece: "+error.message);setBusy(false);return;}
+    setItems(v=>v.map(x=>x.id===editingItem.id?{...x,name,color:color||null}:x));
+    setEditingItem(null);setMessage("Your wardrobe piece has been renamed.");setBusy(false);
   }
   async function saveAvatarProfile(){
     if(!supabase||!session?.user)return;setAvatarSaving(true);
@@ -247,6 +249,7 @@ export default function Home() {
       {tab==="planner"&&<><div className="section-heading"><div><span className="eyebrow">A LITTLE PLAN, A LOT LESS WHAT-TO-WEAR</span><h1>Outfit <i>planner</i></h1><p>Give your future self one less decision to make.</p></div><button className="primary" onClick={()=>setShowEvent(true)}><Plus size={16}/> Plan a look</button></div><div className="planner-list">{events.map(ev=><article key={ev.id} className="planner-card"><div className="date-block"><b>{new Date(ev.event_date+"T12:00:00").getDate()}</b><span>{new Date(ev.event_date+"T12:00:00").toLocaleDateString(undefined,{month:"short"})}</span></div><div><h3>{ev.title}</h3><p>{ev.occasion||"Planned outfit"} · {ev.event_date}</p></div>{ev.outfit_id&&<button className="outline" onClick={()=>openOutfit(ev.outfit_id!)}>Open look</button>}</article>)}</div>{!events.length&&<div className="empty-state"><CalendarDays size={28}/><h3>Your calendar, with more intention.</h3><p>Plan an outfit from the dressing room to see it here.</p><button className="outline" onClick={()=>setShowEvent(true)}>Create a plan</button></div>}</>}
     </section></div>
     <nav className="mobile-nav"><button className={tab==="room"?"active":""} onClick={()=>setTab("room")}><WandSparkles/><span>Dress</span></button><button className={tab==="closet"?"active":""} onClick={()=>setTab("closet")}><Shirt/><span>Closet</span></button><button className={tab==="planner"?"active":""} onClick={()=>setTab("planner")}><CalendarDays/><span>Planner</span></button><button className={tab==="saved"?"active":""} onClick={()=>setTab("saved")}><Heart/><span>Saved</span></button></nav>
+    {editingItem&&<div className="modal-backdrop" onClick={()=>setEditingItem(null)}><form className="event-modal item-edit-modal" onClick={e=>e.stopPropagation()} onSubmit={saveItemDetails}><button type="button" className="modal-close" onClick={()=>setEditingItem(null)}>×</button><span className="eyebrow">MAKE IT YOURS</span><h2>Edit this <i>piece.</i></h2><label>Item name<input value={editName} onChange={e=>setEditName(e.target.value)} autoFocus required maxLength={80}/></label><label>Colour<input value={editColor} onChange={e=>setEditColor(e.target.value)} placeholder="e.g. Cream, navy, black"/></label><div className="item-edit-actions"><button type="button" className="outline" onClick={()=>setEditingItem(null)}>Cancel</button><button className="primary" disabled={busy}>{busy?"Saving…":"Save changes"}</button></div></form></div>}
     {showEvent&&<div className="modal-backdrop" onClick={()=>setShowEvent(false)}><form className="event-modal" onClick={e=>e.stopPropagation()} onSubmit={e=>{e.preventDefault();addPlan();}}><button type="button" className="modal-close" onClick={()=>setShowEvent(false)}>×</button><span className="eyebrow">MAKE SPACE FOR A GOOD OUTFIT</span><h2>Plan your <i>look.</i></h2><label>Plan name<input value={eventTitle} onChange={e=>setEventTitle(e.target.value)} required/></label><label>Date<input type="date" value={eventDate} onChange={e=>setEventDate(e.target.value)} required/></label><label>Occasion<select value={eventOccasion} onChange={e=>setEventOccasion(e.target.value)}><option>Everyday</option><option>Work</option><option>Casual</option><option>Travel</option><option>Formal</option><option>Date</option><option>Event</option></select></label><button className="primary wide" disabled={busy}>Save to planner</button></form></div>}
   </main>;
 }
