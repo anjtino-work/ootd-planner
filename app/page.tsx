@@ -84,8 +84,9 @@ export default function Home() {
     if(!supabase)return null;
     try{
       const image=await imageForAI(file);
-      const {data,error}=await supabase.functions.invoke("classify-wardrobe-item",{body:{image}});
-      if(error||!data||data.error)throw new Error(data?.error||error?.message||"AI classification unavailable");
+      const {data:{session:current}}=await supabase.auth.getSession();
+      const response=await fetch("/api/recognize",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+current?.access_token},body:JSON.stringify({image})});
+      const data=await response.json();if(!response.ok||data.error)throw new Error(data.error||"AI classification unavailable");
       return data as {name:string;category:Category;color:string|null;confidence:number};
     }catch(err){
       console.warn("AI wardrobe recognition unavailable; using selected category.",err);
@@ -165,7 +166,13 @@ export default function Home() {
       const {data:{session:current}}=await supabase.auth.getSession();
       const response=await fetch("/api/try-on",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+current?.access_token},body:JSON.stringify({personImageUrl:person.signedUrl,garmentImageUrls,measurements:avatar})});
       const result=await response.json();if(!response.ok)throw new Error(result.error||"The AI fitting room could not complete this request.");
-      setGeneratedImageUrl(result.imageUrl);setMessage("Your outfit preview is ready.");
+      const bytes=Uint8Array.from(atob(result.imageBase64),c=>c.charCodeAt(0));
+      const generatedFile=new File([bytes],"look-"+Date.now()+".png",{type:"image/png"});
+      const generatedPath=session.user.id+"/generated/"+generatedFile.name;
+      const {error:saveError}=await supabase.storage.from("wardrobe").upload(generatedPath,generatedFile,{contentType:"image/png",upsert:false});
+      if(saveError)throw new Error("Preview generated, but could not save it: "+saveError.message);
+      const {data:savedImage}=await supabase.storage.from("wardrobe").createSignedUrl(generatedPath,3600);
+      setGeneratedImageUrl(savedImage?.signedUrl||null);setMessage("Your outfit preview is ready and saved to your private wardrobe storage.");
     }catch(err){setMessage(err instanceof Error?err.message:"Something went wrong while generating your outfit.");}
     finally{setGenerating(false);}
   }
