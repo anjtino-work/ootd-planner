@@ -185,3 +185,15 @@ button,.upload-button{touch-action:manipulation}
 .avatar-legs i+i{width:calc(43px * var(--avatar-thigh,1) * var(--avatar-hips,1))}
 
 .room-primary-actions{display:flex;gap:8px;align-items:center}.generated-look{width:min(100%,320px);max-height:440px;object-fit:contain;margin:auto;display:block;box-shadow:0 12px 32px #30251f14}.avatar-reference-thumb{width:100px;height:130px;object-fit:cover;display:block;margin-top:10px;border:1px solid var(--line)}.avatar-settings input[type=file]{max-width:100%;font-size:11px;margin-top:8px}@media(max-width:850px){.room-primary-actions{display:flex;gap:7px}.room-primary-actions button{font-size:9px;padding:9px 10px}.generated-look{max-height:360px}}
+/* Editorial manhwa character reference and measurement units */
+.avatar-full-reference{display:block;width:auto;height:min(510px,72vh);max-width:100%;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 14px 18px #30251f18)}
+.avatar-empty-reference{width:min(100%,300px);min-height:410px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px 22px;color:#927d5d;border:1px dashed #cdbda9;background:linear-gradient(155deg,#f8f4ed,#eee6da)}
+.avatar-empty-reference h3{font:500 30px/1.1 'Playfair Display';color:var(--ink);margin:18px 0 10px}
+.avatar-empty-reference h3 i{color:#927d5d}
+.avatar-empty-reference p{font-size:10px;line-height:1.8;color:#82766a;max-width:30ch}
+.unit-switch{display:flex;align-items:center;justify-content:space-between;margin:20px 0 18px;padding-bottom:13px;border-bottom:1px solid var(--line);font-size:10px;color:#766b60}
+.unit-switch>div{display:flex;gap:3px;padding:3px;background:#f0ebe3;border:1px solid var(--line)}
+.unit-switch button{min-width:42px;padding:7px 10px;border:0;background:transparent;color:#958779;font-size:9px;letter-spacing:.8px}
+.unit-switch button.active{background:#fffdfa;color:#6f5538;box-shadow:0 1px 4px #30251f12}
+@media(max-width:850px){.avatar-full-reference{height:min(420px,62vh)}.avatar-empty-reference{min-height:300px}}
+@media(max-width:480px){.avatar-full-reference{height:min(370px,58vh)}.avatar-empty-reference{min-height:260px;padding:22px 16px}.avatar-empty-reference h3{font-size:26px}}
