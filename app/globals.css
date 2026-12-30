@@ -183,3 +183,5 @@ button,.upload-button{touch-action:manipulation}
 .avatar-arms{transform:scaleY(var(--avatar-arms,1));transform-origin:top center}
 .avatar-legs i{width:calc(43px * var(--avatar-thigh,1) * var(--avatar-hips,1))}
 .avatar-legs i+i{width:calc(43px * var(--avatar-thigh,1) * var(--avatar-hips,1))}
+
+.room-primary-actions{display:flex;gap:8px;align-items:center}.generated-look{width:min(100%,320px);max-height:440px;object-fit:contain;margin:auto;display:block;box-shadow:0 12px 32px #30251f14}.avatar-reference-thumb{width:100px;height:130px;object-fit:cover;display:block;margin-top:10px;border:1px solid var(--line)}.avatar-settings input[type=file]{max-width:100%;font-size:11px;margin-top:8px}@media(max-width:850px){.room-primary-actions{display:flex;gap:7px}.room-primary-actions button{font-size:9px;padding:9px 10px}.generated-look{max-height:360px}}
