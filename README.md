@@ -23,8 +23,12 @@ A mobile-first personal wardrobe and outfit planner built with Next.js, TypeScri
 - Date-based outfit planning.
 - Favorites, search and deletion.
 
-## Not yet enabled
-AI garment cutout/ghost-mannequin processing and consistent character outfit rendering require a selected image-generation provider and server-side credentials. The UI explicitly labels this as in development rather than pretending the feature works.
+## OpenAI integration
+- Authenticated server route for AI wardrobe image recognition and automatic category/color/name suggestions.
+- Authenticated virtual try-on route using reference images, the character profile, and OpenAI image generation.
+- Generated previews are saved to the user's private Supabase wardrobe storage.
+- Add `OPENAI_API_KEY` to Vercel as a server-only environment variable; do not use a `NEXT_PUBLIC_` prefix.
+- AI features require an active OpenAI API account with billing enabled. Image generation may also require organization verification.
 
 ## Deployment
 Import this repository into Vercel, add the two environment variables from `.env.example`, and deploy. Keep all provider secrets server-side; never commit `.env.local`.
