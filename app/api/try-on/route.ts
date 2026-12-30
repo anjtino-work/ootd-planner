@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
-export const maxDuration = 120;
+export const maxDuration = 60;
 
 async function requireUser(request: Request) {
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
@@ -18,7 +18,7 @@ async function requireUser(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    await requireUser(request);
+    const user = await requireUser(request);
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey) return NextResponse.json({ error: "OpenAI is not configured yet. Add OPENAI_API_KEY to Vercel Environment Variables." }, { status: 503 });
     const body = await request.json();
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
       if (typeof value !== "string") return false;
       try {
         const parsed = new URL(value);
-        return parsed.protocol === "https:" && parsed.hostname.endsWith(".supabase.co") && parsed.pathname.includes("/storage/v1/object/sign/wardrobe/");
+        return parsed.protocol === "https:" && parsed.hostname.endsWith(".supabase.co") && parsed.pathname.includes("/storage/v1/object/sign/wardrobe/"+user.id+"/");
       } catch { return false; }
     };
     if (!allowed(personImageUrl) || !Array.isArray(garmentImageUrls) || garmentImageUrls.length < 1 || garmentImageUrls.length > 3 || !garmentImageUrls.every(allowed)) {
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
         input: [{ role: "user", content }],
         tools: [{ type: "image_generation", model: "gpt-image-2.5-sunburst", action: "edit", size: "1024x1536", quality: "medium" }]
       }),
-      signal: AbortSignal.timeout(110000)
+      signal: AbortSignal.timeout(55000)
     });
     const data = await response.json();
     if (!response.ok) {
@@ -61,6 +61,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ imageBase64: image.result, mimeType: "image/png", requestId: data.id });
   } catch (error) {
     console.error("OpenAI virtual try-on failed", error);
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Virtual try-on failed." }, { status: 500 });
+    const message = error instanceof Error ? error.message : "Virtual try-on failed.";
+    const authFailure = message.includes("sign in") || message.includes("session has expired");
+    return NextResponse.json({ error: message }, { status: authFailure ? 401 : 500 });
   }
 }
