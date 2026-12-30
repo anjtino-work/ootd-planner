@@ -159,20 +159,29 @@ export default function Home() {
     setBusy(true);const path=session.user.id+"/avatar-"+crypto.randomUUID()+"-"+file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
     const {error}=await supabase.storage.from("wardrobe").upload(path,file,{contentType:file.type,upsert:false});
     if(error){setMessage(error.message);setBusy(false);return;}
+    const {error:profileError}=await supabase.from("avatar_profiles").upsert({user_id:session.user.id,...avatar,avatar_image_path:path,updated_at:new Date().toISOString()});
+    if(profileError){await supabase.storage.from("wardrobe").remove([path]);setMessage("The image uploaded, but its avatar profile could not be saved: "+profileError.message);setBusy(false);return;}
     if(avatarImagePath)await supabase.storage.from("wardrobe").remove([avatarImagePath]);
     const {data}=await supabase.storage.from("wardrobe").createSignedUrl(path,3600);
     setAvatarImagePath(path);setAvatarImageUrl(data?.signedUrl||null);setGeneratedImageUrl(null);
-    await supabase.from("avatar_profiles").upsert({user_id:session.user.id,...avatar,avatar_image_path:path,updated_at:new Date().toISOString()});
-    setMessage("Your character reference image has been saved.");setBusy(false);
+    setMessage("Your character reference image has been saved and is ready for outfit generation.");setBusy(false);
   }
   async function generateOutfit(){
     if(!supabase||!session?.user)return;
-    if(!avatarImagePath){setMessage("Add a full-body character image in My Avatar before generating a try-on.");setTab("avatar");return;}
     if(!selectedItems.length){setMessage("Choose at least one clothing piece first.");return;}
     if(selectedItems.length>20){setMessage("You can include up to 20 wardrobe pieces in one generated look. Remove a few items and try again.");return;}
     setGenerating(true);setMessage("Preparing your outfit for the AI fitting room…");
     try{
-      const {data:person,error:personError}=await supabase.storage.from("wardrobe").createSignedUrl(avatarImagePath,600);
+      // Recover the saved character image path from Supabase if the in-memory state is missing.
+      let characterPath=avatarImagePath;
+      if(!characterPath){
+        const {data:profile,error:profileError}=await supabase.from("avatar_profiles").select("avatar_image_path").maybeSingle();
+        if(profileError)throw new Error("Could not load your saved character image: "+profileError.message);
+        characterPath=profile?.avatar_image_path||null;
+        if(characterPath)setAvatarImagePath(characterPath);
+      }
+      if(!characterPath)throw new Error("Your avatar image is not linked to your saved profile yet. Open My Avatar, upload or re-save your character image, then try again.");
+      const {data:person,error:personError}=await supabase.storage.from("wardrobe").createSignedUrl(characterPath,600);
       if(personError||!person?.signedUrl)throw new Error("Could not access your character image.");
       const garmentUrls=await Promise.all(selectedItems.map(async item=>{const {data,error}=await supabase.storage.from("wardrobe").createSignedUrl(item.original_path,600);if(error||!data?.signedUrl)throw new Error("Could not access "+item.name+".");return data.signedUrl;}));
       const {data:{session:current}}=await supabase.auth.getSession();
