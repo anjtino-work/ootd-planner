@@ -24,7 +24,7 @@ export async function POST(request: Request) {
       body: JSON.stringify({
         model: "gpt-6.3-astra",
         input: [{ role: "user", content: [
-          { type: "input_text", text: "Identify the main wearable item in this product/wardrobe photo. Return ONLY valid JSON with keys name, category, color, confidence. category must be exactly one of Tops, Bottoms, Dresses, Outerwear, Shoes, Bags, Accessories. name should be a concise human-friendly item name. color should be the dominant garment color, not the background; use a common color name. confidence must be a number from 0 to 1. If the image is not a clothing/accessory item, use the closest category and low confidence." },
+          { type: "input_text", text: "Identify the main wearable item in this product/wardrobe photo. Return ONLY valid JSON with keys name, category, subcategory, color, confidence. category must be exactly one of Tops, Bottoms, Dresses, Outerwear, Shoes, Bags, Accessories. subcategory must be a concise specific garment type: for Tops use blouse, tube top, sleeveless top, tank top, t-shirt, shirt, crop top, polo, knit top, or long-sleeved top; for Bottoms use jeans, trousers, shorts, skirt, leggings, or other; for Dresses use mini dress, midi dress, maxi dress, or other; for Outerwear use blazer, cardigan, jacket, coat, or other; for Shoes use sneakers, heels, flats, boots, sandals, or other; for Bags use tote, shoulder bag, crossbody, backpack, clutch, or other; for Accessories use jewelry, belt, hat, scarf, sunglasses, or other. Choose the closest accurate type, not a guess based on background. name should be a concise human-friendly item name. color should be the dominant garment color, not the background; use a common color name. confidence must be a number from 0 to 1. If the image is not a clothing/accessory item, use the closest category and low confidence." },
           { type: "input_image", image_url: image, detail: "high" }
         ] }],
         text: { format: { type: "json_object" } }
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       name: typeof parsed.name === "string" ? parsed.name.slice(0, 80) : "New wardrobe piece",
       category,
-      color: typeof parsed.color === "string" ? parsed.color.slice(0, 40) : null,
+      subcategory: typeof parsed.subcategory === "string" ? parsed.subcategory.slice(0, 40) : "Other",\n      color: typeof parsed.color === "string" ? parsed.color.slice(0, 40) : null,
       confidence: Math.max(0, Math.min(1, Number(parsed.confidence) || 0))
     });
   } catch (error) {
