@@ -94,6 +94,13 @@ Return ONLY a JSON object with key "plans", an array of exactly 4 objects. Each 
     const plans = Array.isArray(parsed.plans) ? parsed.plans.slice(0, 4).map((plan: any) => {
       const itemIds = Array.isArray(plan.itemIds) ? [...new Set(plan.itemIds.filter((id: unknown) => typeof id === "string" && ids.has(id)))].slice(0, 8) : [];
       if (!itemIds.includes(anchorId)) itemIds.unshift(anchorId);
+      // If the user owns shoes, every complete styled look should include
+      // a footwear option rather than stopping at socks or accessories.
+      const shoe = pieces.find(piece => piece.category === "Shoes");
+      if (shoe && !itemIds.includes(shoe.id)) {
+        if (itemIds.length >= 8) itemIds.pop();
+        itemIds.push(shoe.id);
+      }
       return {
         title: typeof plan.title === "string" ? plan.title.slice(0, 70) : "A considered look",
         style: typeof plan.style === "string" ? plan.style.slice(0, 50) : "Personal style",
@@ -130,8 +137,9 @@ Return ONLY a JSON object with key "plans", an array of exactly 4 objects. Each 
       const chosen = [anchorId, ...(primary ? [primary.id] : [])];
       // Add a useful finishing piece when one exists, without forcing shoes,
       // bags or accessories into every outfit.
-      const finishing = fallbackPool.find(piece => !chosen.includes(piece.id) &&
-        ["Shoes", "Bags", "Accessories", "Outerwear"].includes(piece.category));
+      const finishing = fallbackPool.find(piece => !chosen.includes(piece.id) && piece.category === "Shoes")
+        || fallbackPool.find(piece => !chosen.includes(piece.id) &&
+          ["Bags", "Accessories", "Outerwear"].includes(piece.category));
       if (finishing && chosen.length < 4) chosen.push(finishing.id);
       return {
         title: direction.title,
