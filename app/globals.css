@@ -254,3 +254,26 @@ button,.upload-button{touch-action:manipulation}
 @media(max-width:360px){.saved-grid{grid-template-columns:1fr}.saved-cover{height:340px}}
 
 @media(max-width:560px){.saved-grid{grid-template-columns:1fr}.saved-card{grid-template-columns:minmax(0,1fr) 125px}.saved-cover,.saved-cover>img,.saved-no-cover{min-height:250px}.saved-card-meta{padding:13px 10px}.saved-card h3{font-size:18px}.saved-piece-strip span{width:34px;height:43px}}
+
+
+/* Keep the complete generated avatar visible in mobile Saved Looks */
+@media (max-width: 560px) {
+  .saved-cover {
+    height: auto;
+    min-height: 0;
+    aspect-ratio: 2 / 3;
+    background: #eee8df;
+  }
+  .saved-cover > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    object-fit: contain;
+    object-position: center;
+  }
+  .saved-no-cover {
+    min-height: 0;
+    height: 100%;
+  }
+}
