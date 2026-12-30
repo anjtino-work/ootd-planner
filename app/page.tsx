@@ -41,22 +41,75 @@ export default function Home() {
     if(result.error)setMessage(result.error.message); else if(authMode==="signup"&&!result.data.session)setMessage("Check your inbox to confirm your email, then sign in."); else setMessage("Welcome to your Lookbook.");
     setBusy(false);
   }
-  async function uploadFiles(files:FileList|null){
-    if(!supabase||!session?.user||!files?.length)return; setBusy(true);setMessage("");
+  async function detectColor(file:File):Promise<string|null>{
     try{
-      for(const file of Array.from(files)){
-        if(!file.type.startsWith("image/"))continue;
-        if(file.size>10*1024*1024)throw new Error(file.name+" is over the 10 MB limit.");
-        const category=activeCategory; const code=prefix[category]+String(items.filter(x=>x.category===category).length+1).padStart(2,"0");
-        const path=session.user.id+"/"+crypto.randomUUID()+"-"+file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
-        const {error:uploadError}=await supabase.storage.from("wardrobe").upload(path,file,{contentType:file.type,upsert:false});
-        if(uploadError)throw uploadError;
-        const {error:insertError}=await supabase.from("wardrobe_items").insert({user_id:session.user.id,item_code:code,name:file.name.replace(/\.[^.]+$/,""),category,original_path:path});
-        if(insertError){await supabase.storage.from("wardrobe").remove([path]);throw insertError;}
+      const bitmap=await createImageBitmap(file);
+      const canvas=document.createElement("canvas");canvas.width=48;canvas.height=48;
+      const ctx=canvas.getContext("2d",{willReadFrequently:true});if(!ctx){bitmap.close();return null;}
+      ctx.drawImage(bitmap,0,0,48,48);bitmap.close();
+      const pixels=ctx.getImageData(0,0,48,48).data;let r=0,g=0,b=0,n=0;
+      for(let i=0;i<pixels.length;i+=16){
+        const a=pixels[i+3];if(a<150)continue;
+        const rr=pixels[i],gg=pixels[i+1],bb=pixels[i+2];
+        const max=Math.max(rr,gg,bb),min=Math.min(rr,gg,bb);
+        if(max>247&&min>232)continue;
+        if(max<22)continue;
+        r+=rr;g+=gg;b+=bb;n++;
       }
-      setMessage("Your pieces are safely in the closet."); await loadData();
-    }catch(err){setMessage(err instanceof Error?err.message:"Upload failed. Please try again.");}
+      if(!n)return "Black";
+      r/=n;g/=n;b/=n;
+      const max=Math.max(r,g,b),min=Math.min(r,g,b),avg=(r+g+b)/3;
+      if(avg<48)return "Black";
+      if(max-min<18){if(avg>220)return "White";if(avg>175)return "Cream";if(avg>125)return "Gray";return "Charcoal";}
+      if(r>g*1.22&&r>b*1.2)return r>175&&g>105?"Coral":"Red";
+      if(r>g*1.12&&g>b*1.15)return "Brown";
+      if(g>r*1.12&&g>b*1.08)return "Green";
+      if(b>r*1.15&&b>g*1.08)return "Blue";
+      if(r>g*1.12&&b>g*1.05)return "Purple";
+      if(r>145&&g>105&&b<105)return "Yellow";
+      if(r>145&&g>95&&b>85)return "Beige";
+      return "Multicolor";
+    }catch{return null;}
+  }
+  async function uploadFiles(files:FileList|null){
+    if(!supabase||!session?.user||!files?.length)return;
+    const batch=Array.from(files);setBusy(true);setMessage("");
+    let succeeded=0;const failures:string[]=[];
+    try{
+      const existing=items.filter(x=>x.category===activeCategory);
+      let nextNumber=existing.reduce((max,item)=>Math.max(max,Number(item.item_code.slice(1))||0),0)+1;
+      for(const file of batch){
+        if(!file.type.startsWith("image/")){failures.push(file.name+": not an image");continue;}
+        if(file.size>10*1024*1024){failures.push(file.name+": over the 10 MB limit");continue;}
+        const category=activeCategory;
+        const code=prefix[category]+String(nextNumber).padStart(3,"0");
+        const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+        const path=session.user.id+"/"+crypto.randomUUID()+"-"+safeName;
+        const color=await detectColor(file);
+        const {error:uploadError}=await supabase.storage.from("wardrobe").upload(path,file,{contentType:file.type,upsert:false});
+        if(uploadError){failures.push(file.name+": "+uploadError.message);continue;}
+        const {error:insertError}=await supabase.from("wardrobe_items").insert({user_id:session.user.id,item_code:code,name:file.name.replace(/\.[^.]+$/,""),category,color,original_path:path});
+        if(insertError){
+          await supabase.storage.from("wardrobe").remove([path]);
+          failures.push(file.name+": "+insertError.message);continue;
+        }
+        succeeded++;nextNumber++;
+      }
+      await loadData();
+      setMessage(failures.length
+        ? "Uploaded "+succeeded+" of "+batch.length+" photos. "+failures.length+" need another try: "+failures.slice(0,3).join(" · ")
+        : "All "+succeeded+" photos were added to your closet.");
+    }catch(err){setMessage(err instanceof Error?err.message:"The batch could not be completed.");}
     finally{setBusy(false);}
+  }
+  async function renameItem(item:Item){
+    if(!supabase)return;
+    const name=window.prompt("Name this piece",item.name);if(name===null||!name.trim())return;
+    const color=window.prompt("Colour",item.color||"");if(color===null)return;
+    const {error}=await supabase.from("wardrobe_items").update({name:name.trim(),color:color.trim()||null}).eq("id",item.id);
+    if(error){setMessage(error.message);return;}
+    setItems(v=>v.map(x=>x.id===item.id?{...x,name:name.trim(),color:color.trim()||null}:x));
+    setMessage("Wardrobe details updated.");
   }
   async function saveOutfit(){
     if(!supabase||!session?.user)return; const ids=Object.values(selected).filter(Boolean) as string[];
@@ -102,7 +155,7 @@ export default function Home() {
           <div className="studio-controls"><div className="control-title"><span className="eyebrow">WARDROBE RAIL</span><span>{items.length} PIECES</span></div><div className="category-tabs">{categories.map(c=><button key={c} className={activeCategory===c?"chosen":""} onClick={()=>setActiveCategory(c)}>{c}</button>)}</div><div className="rail">{items.filter(x=>x.category===activeCategory).map(item=><button key={item.id} className={"rail-item "+(selected[activeCategory]===item.id?"picked":"")} onClick={()=>setSelected(v=>({...v,[activeCategory]:item.id}))}>{item.imageUrl?<img src={item.imageUrl} alt={item.name}/>:<div className="thumb-placeholder"><Shirt/></div>}<span>{item.item_code}</span><b>{item.name}</b>{selected[activeCategory]===item.id&&<em><Check size={12}/></em>}</button>)}{!items.some(x=>x.category===activeCategory)&&<div className="rail-empty"><span>Nothing here just yet.</span><button onClick={()=>setTab("closet")}>Add a piece <ChevronRight size={14}/></button></div>}</div><div className="control-bottom"><span>{selectedItems.length} pieces selected</span><button className="primary" onClick={saveOutfit} disabled={busy}>Save look <Heart size={15}/></button></div><button className="planner-link" onClick={()=>setShowEvent(true)}>Add this look to your planner <ChevronRight size={14}/></button></div></div>
         <div className="render-note"><Sparkles size={17}/><div><b>Character styling studio</b><p>AI garment-to-character rendering is the next integration. Your selected pieces and photos are already stored securely; generated illustrations will be enabled after the image provider is configured.</p></div><span className="status-pill">IN DEVELOPMENT</span></div>
       </>}
-      {tab==="closet"&&<><div className="section-heading"><div><span className="eyebrow">THE PIECES THAT MAKE YOU</span><h1>My <i>closet</i></h1><p>A digital home for the clothes you actually own.</p></div><label className="primary upload-button"><UploadCloud size={16}/> Add pieces<input type="file" accept="image/*" multiple onChange={e=>uploadFiles(e.target.files)} disabled={busy}/></label></div><div className="closet-tools"><div className="searchbox"><Search size={16}/><input placeholder="Search your wardrobe…" value={search} onChange={e=>setSearch(e.target.value)}/></div><span>{filtered.length} ITEMS</span></div><div className="filter-row">{categories.map(c=><button key={c} className={activeCategory===c?"chosen":""} onClick={()=>setActiveCategory(c)}>{c} <small>{items.filter(x=>x.category===c).length}</small></button>)}</div><div className="closet-grid">{filtered.filter(x=>x.category===activeCategory).map(item=><article className="closet-card" key={item.id}><div className="closet-photo">{item.imageUrl?<img src={item.imageUrl} alt={item.name}/>:<Shirt/>}<button className="favorite" onClick={()=>toggleFavorite(item)}><Heart size={16} fill={item.is_favorite?"currentColor":"none"}/></button></div><div className="closet-meta"><span>{item.item_code} · {item.category}</span><b>{item.name}</b><button onClick={()=>deleteItem(item)} aria-label={"Delete "+item.name}><Trash2 size={14}/></button></div></article>)}</div>{!items.length&&<div className="empty-state"><UploadCloud size={28}/><h3>Your closet is waiting.</h3><p>Upload a few clothing photos to start building your digital wardrobe.</p><label className="outline">Choose photos<input type="file" accept="image/*" multiple onChange={e=>uploadFiles(e.target.files)} hidden/></label></div>}</>}
+      {tab==="closet"&&<><div className="section-heading"><div><span className="eyebrow">THE PIECES THAT MAKE YOU</span><h1>My <i>closet</i></h1><p>A digital home for the clothes you actually own.</p></div><label className="primary upload-button"><UploadCloud size={16}/> Add pieces<input type="file" accept="image/*" multiple onChange={e=>uploadFiles(e.target.files)} disabled={busy}/></label></div><div className="closet-tools"><div className="searchbox"><Search size={16}/><input placeholder="Search your wardrobe…" value={search} onChange={e=>setSearch(e.target.value)}/></div><span>{filtered.length} ITEMS</span></div><div className="filter-row">{categories.map(c=><button key={c} className={activeCategory===c?"chosen":""} onClick={()=>setActiveCategory(c)}>{c} <small>{items.filter(x=>x.category===c).length}</small></button>)}</div><div className="closet-grid">{filtered.filter(x=>x.category===activeCategory).map(item=><article className="closet-card" key={item.id}><div className="closet-photo">{item.imageUrl?<img src={item.imageUrl} alt={item.name}/>:<Shirt/>}<button className="favorite" onClick={()=>toggleFavorite(item)}><Heart size={16} fill={item.is_favorite?"currentColor":"none"}/></button></div><div className="closet-meta"><span>{item.item_code} · {item.category}{item.color?" · "+item.color:""}</span><b>{item.name}</b><div className="item-actions"><button onClick={()=>renameItem(item)} aria-label={"Edit "+item.name} title="Edit name and colour"><span aria-hidden="true">✎</span></button><button onClick={()=>deleteItem(item)} aria-label={"Delete "+item.name}><Trash2 size={14}/></button></div></div></article>)}</div>{!items.length&&<div className="empty-state"><UploadCloud size={28}/><h3>Your closet is waiting.</h3><p>Upload a few clothing photos to start building your digital wardrobe.</p><label className="outline">Choose photos<input type="file" accept="image/*" multiple onChange={e=>uploadFiles(e.target.files)} hidden/></label></div>}</>}
       {tab==="saved"&&<><div className="section-heading"><div><span className="eyebrow">YOUR PERSONAL ARCHIVE</span><h1>Saved <i>looks</i></h1><p>Outfits worth keeping close.</p></div></div><div className="saved-grid">{outfits.map(o=><article className="saved-card" key={o.id}><span className="eyebrow">LOOK · {new Date(o.created_at).toLocaleDateString()}</span><h3>{o.name}</h3><p>{o.occasion||"Personal style"}</p><div className="saved-actions"><button className="outline" onClick={()=>openOutfit(o.id)}>Wear this look</button><button className="icon-button" onClick={()=>deleteOutfit(o.id)}><Trash2 size={15}/></button></div></article>)}</div>{!outfits.length&&<div className="empty-state"><Heart size={27}/><h3>Your next signature look.</h3><p>Save an outfit in the dressing room and it will live here.</p></div>}</>}
       {tab==="planner"&&<><div className="section-heading"><div><span className="eyebrow">A LITTLE PLAN, A LOT LESS WHAT-TO-WEAR</span><h1>Outfit <i>planner</i></h1><p>Give your future self one less decision to make.</p></div><button className="primary" onClick={()=>setShowEvent(true)}><Plus size={16}/> Plan a look</button></div><div className="planner-list">{events.map(ev=><article key={ev.id} className="planner-card"><div className="date-block"><b>{new Date(ev.event_date+"T12:00:00").getDate()}</b><span>{new Date(ev.event_date+"T12:00:00").toLocaleDateString(undefined,{month:"short"})}</span></div><div><h3>{ev.title}</h3><p>{ev.occasion||"Planned outfit"} · {ev.event_date}</p></div>{ev.outfit_id&&<button className="outline" onClick={()=>openOutfit(ev.outfit_id!)}>Open look</button>}</article>)}</div>{!events.length&&<div className="empty-state"><CalendarDays size={28}/><h3>Your calendar, with more intention.</h3><p>Plan an outfit from the dressing room to see it here.</p><button className="outline" onClick={()=>setShowEvent(true)}>Create a plan</button></div>}</>}
     </section></div>
