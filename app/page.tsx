@@ -7,13 +7,16 @@ import { CalendarDays, Check, ChevronLeft, ChevronRight, Heart, LayoutGrid, LogO
 type Category = "Tops" | "Bottoms" | "Dresses" | "Outerwear" | "Shoes" | "Bags" | "Accessories";
 type Item = { id:string; item_code:string; name:string; category:Category; color:string|null; original_path:string; is_favorite:boolean; imageUrl?:string };
 type Outfit = { id:string; name:string; occasion:string|null; is_favorite:boolean; created_at:string; itemIds?:string[] };
-type Event = { id:string; title:string; event_date:string; occasion:string|null; outfit_id:string|null };\ntype AvatarProfile = { profile_name:string; height_cm:number; waist_cm:number; hips_cm:number; bust_cm:number; shoulder_cm:number; torso_cm:number; leg_length_cm:number; thigh_cm:number; arm_length_cm:number };\nconst defaultAvatar:AvatarProfile={profile_name:"My current shape",height_cm:165,waist_cm:72,hips_cm:96,bust_cm:88,shoulder_cm:39,torso_cm:48,leg_length_cm:82,thigh_cm:54,arm_length_cm:56};
+type Event = { id:string; title:string; event_date:string; occasion:string|null; outfit_id:string|null };
+type AvatarProfile = { profile_name:string; height_cm:number; waist_cm:number; hips_cm:number; bust_cm:number; shoulder_cm:number; torso_cm:number; leg_length_cm:number; thigh_cm:number; arm_length_cm:number };
+const defaultAvatar:AvatarProfile={profile_name:"My current shape",height_cm:165,waist_cm:72,hips_cm:96,bust_cm:88,shoulder_cm:39,torso_cm:48,leg_length_cm:82,thigh_cm:54,arm_length_cm:56};
 const categories:Category[]=["Tops","Bottoms","Dresses","Outerwear","Shoes","Bags","Accessories"];
 const prefix:Record<Category,string>={Tops:"T",Bottoms:"B",Dresses:"D",Outerwear:"O",Shoes:"S",Bags:"G",Accessories:"A"};
 
 export default function Home() {
   const [session,setSession]=useState<any>(null), [email,setEmail]=useState(""), [password,setPassword]=useState(""), [authMode,setAuthMode]=useState<"signin"|"signup">("signin");
-  const [tab,setTab]=useState<"room"|"closet"|"planner"|"saved"|"avatar">("room"), [items,setItems]=useState<Item[]>([]), [outfits,setOutfits]=useState<Outfit[]>([]), [events,setEvents]=useState<Event[]>([]);\n  const [avatar,setAvatar]=useState<AvatarProfile>(defaultAvatar),[avatarSaving,setAvatarSaving]=useState(false),[avatarImagePath,setAvatarImagePath]=useState<string|null>(null),[avatarImageUrl,setAvatarImageUrl]=useState<string|null>(null),[generatedImageUrl,setGeneratedImageUrl]=useState<string|null>(null),[generating,setGenerating]=useState(false);
+  const [tab,setTab]=useState<"room"|"closet"|"planner"|"saved"|"avatar">("room"), [items,setItems]=useState<Item[]>([]), [outfits,setOutfits]=useState<Outfit[]>([]), [events,setEvents]=useState<Event[]>([]);
+  const [avatar,setAvatar]=useState<AvatarProfile>(defaultAvatar),[avatarSaving,setAvatarSaving]=useState(false),[avatarImagePath,setAvatarImagePath]=useState<string|null>(null),[avatarImageUrl,setAvatarImageUrl]=useState<string|null>(null),[generatedImageUrl,setGeneratedImageUrl]=useState<string|null>(null),[generating,setGenerating]=useState(false);
   const [selected,setSelected]=useState<Partial<Record<Category,string>>>({}), [activeCategory,setActiveCategory]=useState<Category>("Tops");
   const [busy,setBusy]=useState(false), [message,setMessage]=useState(""), [search,setSearch]=useState(""), [outfitName,setOutfitName]=useState("A new look");
   const [eventDate,setEventDate]=useState(new Date().toISOString().slice(0,10)), [eventTitle,setEventTitle]=useState("Outfit plan"), [eventOccasion,setEventOccasion]=useState("Everyday");
@@ -141,7 +144,12 @@ export default function Home() {
     setItems(v=>v.map(x=>x.id===item.id?{...x,name:name.trim(),color:color.trim()||null}:x));
     setMessage("Wardrobe details updated.");
   }
-  async function saveAvatarProfile(){\n    if(!supabase||!session?.user)return;setAvatarSaving(true);\n    const {error}=await supabase.from("avatar_profiles").upsert({user_id:session.user.id,...avatar,avatar_image_path:avatarImagePath,updated_at:new Date().toISOString()});\n    setMessage(error?"Could not save body profile: "+error.message:"Your avatar proportions have been saved.");setAvatarSaving(false);\n  }\n  async function uploadAvatarImage(file:File){
+  async function saveAvatarProfile(){
+    if(!supabase||!session?.user)return;setAvatarSaving(true);
+    const {error}=await supabase.from("avatar_profiles").upsert({user_id:session.user.id,...avatar,avatar_image_path:avatarImagePath,updated_at:new Date().toISOString()});
+    setMessage(error?"Could not save body profile: "+error.message:"Your avatar proportions have been saved.");setAvatarSaving(false);
+  }
+  async function uploadAvatarImage(file:File){
     if(!supabase||!session?.user)return;
     if(!file.type.startsWith("image/")){setMessage("Please choose an image file.");return;}
     setBusy(true);const path=session.user.id+"/avatar-"+crypto.randomUUID()+"-"+file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
