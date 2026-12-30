@@ -103,8 +103,56 @@ Return ONLY a JSON object with key "plans", an array of exactly 4 objects. Each 
         stylingNotes: typeof plan.stylingNotes === "string" ? plan.stylingNotes.slice(0, 180) : ""
       };
     }).filter((plan: { itemIds: string[] }) => plan.itemIds.length >= 2) : [];
-    if (!plans.length) return NextResponse.json({ error: "The stylist could not find enough matching pieces. Try another starting item." }, { status: 502 });
-    return NextResponse.json({ plans });
+    // Never make a sparse or unbalanced wardrobe a dead end. If the model
+    // cannot produce a complete plan, build practical fallback combinations
+    // from the user's actual closet items instead of returning an error.
+    const fallbackPool = pieces
+      .filter(piece => piece.id !== anchorId)
+      .sort((a, b) => {
+        const score = (piece: ClosetPiece) => {
+          if (anchor.category === "Tops" && piece.category === "Bottoms") return 0;
+          if (anchor.category === "Bottoms" && piece.category === "Tops") return 0;
+          if (anchor.category === "Dresses" && ["Shoes", "Outerwear", "Bags"].includes(piece.category)) return 0;
+          if (anchor.category === "Shoes" && ["Tops", "Bottoms", "Dresses"].includes(piece.category)) return 0;
+          if (anchor.category !== piece.category) return 1;
+          return 2;
+        };
+        return score(a) - score(b);
+      });
+    const directions = [
+      { title: "The Easy Edit", style: "Relaxed and effortless", occasion: "Everyday", tip: "Keep the rest of the look simple and let the anchor piece lead." },
+      { title: "The Polished Pairing", style: "Clean and polished", occasion: "Work", tip: "Use neat proportions and a restrained colour story." },
+      { title: "The Off-Duty Look", style: "Casual and modern", occasion: "Casual", tip: "Try a relaxed silhouette and keep accessories intentional." },
+      { title: "The Elevated Mix", style: "Creative and elevated", occasion: "Event", tip: "Play with contrast in texture, proportion or colour." }
+    ];
+    const fallbackPlans = directions.map((direction, index) => {
+      const primary = fallbackPool[index % Math.max(1, fallbackPool.length)];
+      const chosen = [anchorId, ...(primary ? [primary.id] : [])];
+      // Add a useful finishing piece when one exists, without forcing shoes,
+      // bags or accessories into every outfit.
+      const finishing = fallbackPool.find(piece => !chosen.includes(piece.id) &&
+        ["Shoes", "Bags", "Accessories", "Outerwear"].includes(piece.category));
+      if (finishing && chosen.length < 4) chosen.push(finishing.id);
+      return {
+        title: direction.title,
+        style: direction.style,
+        occasion: direction.occasion,
+        description: primary
+          ? `A flexible combination built around your ${anchor.name}, using ${primary.name} from your closet.`
+          : `A fresh styling direction built around your ${anchor.name}.`,
+        itemIds: chosen,
+        stylingNotes: direction.tip
+      };
+    }).filter(plan => plan.itemIds.length >= 2);
+    const finalPlans = plans.length >= 4 ? plans.slice(0, 4) : [
+      ...plans,
+      ...fallbackPlans.filter(fallback => !plans.some(plan =>
+        plan.itemIds.length === fallback.itemIds.length &&
+        plan.itemIds.every(id => fallback.itemIds.includes(id))
+      ))
+    ].slice(0, 4);
+    if (!finalPlans.length) return NextResponse.json({ error: "Add at least one more wardrobe piece so your stylist can build a look around it." }, { status: 400 });
+    return NextResponse.json({ plans: finalPlans });
   } catch (error) {
     console.error("AI stylist planning failed", error);
     const message = error instanceof Error ? error.message : "AI styling failed.";
