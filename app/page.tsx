@@ -71,34 +71,62 @@ export default function Home() {
       return "Multicolor";
     }catch{return null;}
   }
+  async function imageForAI(file:File):Promise<string>{
+    const bitmap=await createImageBitmap(file);
+    const scale=Math.min(1,1024/Math.max(bitmap.width,bitmap.height));
+    const canvas=document.createElement("canvas");canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+    const ctx=canvas.getContext("2d");if(!ctx){bitmap.close();throw new Error("Could not prepare image");}
+    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+    return canvas.toDataURL("image/jpeg",0.78);
+  }
+  async function classifyItem(file:File):Promise<{name:string;category:Category;color:string|null;confidence:number}|null>{
+    if(!supabase)return null;
+    try{
+      const image=await imageForAI(file);
+      const {data,error}=await supabase.functions.invoke("classify-wardrobe-item",{body:{image}});
+      if(error||!data||data.error)throw new Error(data?.error||error?.message||"AI classification unavailable");
+      return data as {name:string;category:Category;color:string|null;confidence:number};
+    }catch(err){
+      console.warn("AI wardrobe recognition unavailable; using selected category.",err);
+      return null;
+    }
+  }
   async function uploadFiles(files:FileList|null){
     if(!supabase||!session?.user||!files?.length)return;
-    const batch=Array.from(files);setBusy(true);setMessage("");
-    let succeeded=0;const failures:string[]=[];
+    const batch=Array.from(files);setBusy(true);setMessage("Preparing your wardrobe photos…");
+    let succeeded=0,aiCount=0;const failures:string[]=[];
     try{
-      const existing=items.filter(x=>x.category===activeCategory);
-      let nextNumber=existing.reduce((max,item)=>Math.max(max,Number(item.item_code.slice(1))||0),0)+1;
-      for(const file of batch){
+      const counters:Record<Category,number>={Tops:0,Bottoms:0,Dresses:0,Outerwear:0,Shoes:0,Bags:0,Accessories:0};
+      for(const category of categories){
+        const max=items.filter(x=>x.category===category).reduce((n,item)=>Math.max(n,Number(item.item_code.slice(1))||0),0);
+        counters[category]=max+1;
+      }
+      for(let index=0;index<batch.length;index++){
+        const file=batch[index];
+        setMessage("Recognizing piece "+(index+1)+" of "+batch.length+"…");
         if(!file.type.startsWith("image/")){failures.push(file.name+": not an image");continue;}
         if(file.size>10*1024*1024){failures.push(file.name+": over the 10 MB limit");continue;}
-        const category=activeCategory;
-        const code=prefix[category]+String(nextNumber).padStart(3,"0");
+        const guess=await classifyItem(file);
+        const category=guess&&guess.confidence>=0.5?guess.category:activeCategory;
+        if(guess&&guess.confidence>=0.5)aiCount++;
+        const name=guess&&guess.confidence>=0.5?guess.name:file.name.replace(/\.[^.]+$/,"");
+        const color=guess?.color||await detectColor(file);
+        const code=prefix[category]+String(counters[category]).padStart(3,"0");
         const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
         const path=session.user.id+"/"+crypto.randomUUID()+"-"+safeName;
-        const color=await detectColor(file);
         const {error:uploadError}=await supabase.storage.from("wardrobe").upload(path,file,{contentType:file.type,upsert:false});
         if(uploadError){failures.push(file.name+": "+uploadError.message);continue;}
-        const {error:insertError}=await supabase.from("wardrobe_items").insert({user_id:session.user.id,item_code:code,name:file.name.replace(/\.[^.]+$/,""),category,color,original_path:path});
+        const {error:insertError}=await supabase.from("wardrobe_items").insert({user_id:session.user.id,item_code:code,name,category,color,original_path:path});
         if(insertError){
           await supabase.storage.from("wardrobe").remove([path]);
           failures.push(file.name+": "+insertError.message);continue;
         }
-        succeeded++;nextNumber++;
+        counters[category]++;succeeded++;
       }
       await loadData();
       setMessage(failures.length
-        ? "Uploaded "+succeeded+" of "+batch.length+" photos. "+failures.length+" need another try: "+failures.slice(0,3).join(" · ")
-        : "All "+succeeded+" photos were added to your closet.");
+        ? "Added "+succeeded+" of "+batch.length+" photos ("+aiCount+" AI-recognized). "+failures.length+" need another try: "+failures.slice(0,3).join(" · ")
+        : "Added "+succeeded+" photos. "+aiCount+" recognized automatically.");
     }catch(err){setMessage(err instanceof Error?err.message:"The batch could not be completed.");}
     finally{setBusy(false);}
   }
