@@ -205,3 +205,11 @@ button,.upload-button{touch-action:manipulation}
 .item-edit-modal input{width:100%;border:1px solid var(--line);background:#fff;padding:13px;color:var(--ink);outline:none}
 .item-edit-modal input:focus{border-color:var(--gold)}
 .item-edit-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:24px}
+
+
+/* Closet type and colour filters */
+.closet-filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:-4px 0 20px;padding:13px 14px;background:#f1ece3;border:1px solid var(--line)}
+.closet-filters label{display:grid;gap:5px;color:#95836b;font-size:8px;letter-spacing:1px}
+.closet-filters select{min-width:125px;max-width:190px;padding:9px 11px;border:1px solid #ded4c7;background:#fffdfa;color:var(--ink);font-size:10px;outline:none}
+.clear-filters{border:0;background:none;color:#8a7659;font-size:9px;padding:9px 4px}
+@media(max-width:480px){.closet-filters{gap:8px}.closet-filters label{flex:1;min-width:calc(50% - 8px)}.closet-filters select{width:100%;max-width:none;min-width:0}.clear-filters{margin-left:auto}}
