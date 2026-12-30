@@ -178,3 +178,8 @@ button,.upload-button{touch-action:manipulation}
 .avatar-actions button{min-height:42px}
 @media(max-width:850px){.room-actions{width:100%;justify-content:flex-end}.avatar-studio{grid-template-columns:1fr}.avatar-preview{min-height:390px;padding:18px}.avatar-figure{transform:scale(.82) scaleY(var(--avatar-height));transform-origin:center bottom;height:370px}.avatar-settings{padding:20px 16px}.measure-grid{gap:18px 15px}}
 @media(max-width:480px){.avatar-preview{min-height:350px}.avatar-figure{transform:scale(.74) scaleY(var(--avatar-height));height:320px}.avatar-settings{padding:18px 13px}.avatar-profile-heading h2{font-size:22px}.profile-chip{font-size:7px;padding:6px}.measure-grid{grid-template-columns:1fr;gap:16px}.measure-control{grid-template-columns:1fr auto}.avatar-actions{display:grid;grid-template-columns:1fr}.room-actions button{flex:1}}
+
+.avatar-torso{height:calc(130px * var(--avatar-torso,1));transform:scaleX(var(--avatar-shoulders,1));transform-origin:top center}
+.avatar-arms{transform:scaleY(var(--avatar-arms,1));transform-origin:top center}
+.avatar-legs i{width:calc(43px * var(--avatar-thigh,1) * var(--avatar-hips,1))}
+.avatar-legs i+i{width:calc(43px * var(--avatar-thigh,1) * var(--avatar-hips,1))}
