@@ -471,3 +471,13 @@ button,.upload-button{touch-action:manipulation}
     min-height: 46px;
   }
 }
+
+/* AI wardrobe aesthetic tags and style filtering */
+.item-style-tags{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0 22px}
+.item-style-tags span{display:inline-flex;border:1px solid #ded4c6;background:#f5f0e8;color:#806d54;padding:4px 6px;font-size:8px;letter-spacing:.25px}
+.style-pending{font-size:8px;color:#a39789;margin:1px 0 22px}
+.closet-filters label{display:grid;gap:6px;min-width:105px;font-size:8px;letter-spacing:1px;color:#9b8b78}
+.closet-filters select{max-width:160px;border:1px solid var(--line);background:#fffdfa;color:var(--ink);padding:9px 10px;font-size:10px}
+.item-actions{display:flex;gap:7px;align-items:center}
+.item-actions button{position:static!important;display:inline-flex;align-items:center;justify-content:center;min-height:24px;padding:3px 5px;font-size:8px;color:#8b765b}
+@media(max-width:650px){.closet-filters{flex-wrap:wrap;align-items:end}.closet-filters label{flex:1 1 28%}.closet-filters select{width:100%;max-width:none}.item-style-tags{padding-right:4px}}
