@@ -6,6 +6,17 @@ export const maxDuration = 60;
 
 type ClosetPiece = { id:string; name:string; category:string; subcategory?:string|null; color?:string|null; imageUrl:string };
 
+function extractResponseText(data:any):string {
+  if(typeof data?.output_text==="string"&&data.output_text.trim()) return data.output_text.trim();
+  const parts:string[]=[];
+  for(const output of Array.isArray(data?.output)?data.output:[]) {
+    for(const item of Array.isArray(output?.content)?output.content:[]) {
+      if(typeof item?.text==="string"&&item.text.trim()) parts.push(item.text.trim());
+    }
+  }
+  return parts.join("\n").trim();
+}
+
 async function requireUser(request:Request) {
   const token=request.headers.get("authorization")?.replace(/^Bearer\s+/i,"");
   if(!token) throw new Error("Please sign in again.");
@@ -51,9 +62,9 @@ export async function POST(request:Request) {
       const response=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({model:"gpt-6.3-astra",input:[{role:"user",content}],text:{format:{type:"json_object"}}}),signal:AbortSignal.timeout(48000)});
       const data=await response.json().catch(()=>null);
       if(!response.ok)throw new Error(data?.error?.message||"The stylist could not review a batch of wardrobe photos.");
-      const raw=typeof data?.output_text==="string"?data.output_text.trim():"";
-      if(!raw)throw new Error("The stylist returned an incomplete wardrobe-photo analysis. Please try again.");
-      let result:any;try{result=JSON.parse(raw);}catch{throw new Error("The stylist returned unreadable wardrobe-photo details. Please try again.");}
+      const raw=extractResponseText(data);
+      if(!raw){console.warn("Stylist photo batch returned no text; continuing with saved wardrobe metadata",{batchSize:batch.length});return [];}
+      let result:any;try{result=JSON.parse(raw);}catch{console.warn("Stylist photo batch returned unreadable JSON; continuing with saved wardrobe metadata",{batchSize:batch.length});return [];}
       return Array.isArray(result.items)?result.items.filter((x:any)=>x&&typeof x.id==="string"&&batch.some(p=>p.id===x.id)&&typeof x.visualNotes==="string").map((x:any)=>({id:x.id,visualNotes:x.visualNotes.slice(0,350)})):[];
     }));
     const catalog=pieces.map(piece=>({id:piece.id,name:piece.name,category:piece.category,type:piece.subcategory||"unspecified",color:piece.color||"unknown"}));
@@ -64,7 +75,7 @@ export async function POST(request:Request) {
     const response=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({model:"gpt-6.3-astra",input:[{role:"user",content:prompt}],text:{format:{type:"json_object"}}}),signal:AbortSignal.timeout(48000)});
     const data=await response.json().catch(()=>null);
     if(!response.ok){console.error("OpenAI stylist planning error",data);return NextResponse.json({error:data?.error?.message||"Your AI stylist could not build the outfit plans."},{status:response.status});}
-    const raw=typeof data?.output_text==="string"?data.output_text.trim():"";
+    const raw=extractResponseText(data);
     if(!raw)throw new Error("The AI stylist returned an incomplete response. Please try again.");
     let parsed:any;try{parsed=JSON.parse(raw);}catch{throw new Error("The AI stylist returned an unreadable response. Please try again.");}
     const validOccasions=["Everyday","Work","Casual","Travel","Formal","Date","Event"];
