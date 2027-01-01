@@ -715,3 +715,7 @@ body{background:#f5f0e8;color:#30231d}
 @media(max-width:600px){.item-edit-modal .color-picker .custom-color-entry{grid-template-columns:minmax(0,1fr) auto;gap:6px}.item-edit-modal .color-picker .custom-color-entry input{min-height:46px;font-size:16px}.item-edit-modal .color-picker .custom-color-entry button{min-height:46px;padding-inline:10px}}
 
 .toast-actions{display:flex;align-items:center;gap:12px;flex-shrink:0}.toast-actions button{border:0;background:none;color:#fff;font-size:18px;padding:2px 4px}.toast-actions .toast-undo{border:1px solid #c2a47d;padding:6px 12px;font-size:10px;letter-spacing:.8px;text-transform:uppercase;color:#f4dfbd}.toast-actions .toast-undo:hover{background:#ffffff18}
+
+
+/* Keep AI stylist request feedback visible above the modal action. */
+.stylist-feedback{margin:14px 0 0;padding:12px 14px;border:1px solid #d8c9b5;border-radius:10px;background:#f8f3ec;color:#574638;font-size:13px;line-height:1.5;}
