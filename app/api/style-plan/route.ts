@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     if (!apiKey) return NextResponse.json({ error: "OpenAI is not configured. Add OPENAI_API_KEY to Vercel Environment Variables." }, { status: 503 });
     const body = await request.json();
     const anchorId = typeof body.anchorId === "string" ? body.anchorId : "";
-    const mood = typeof body.mood === "string" ? body.mood.slice(0, 60) : "Let AI decide";
+    const mood = typeof body.mood === "string" ? body.mood.slice(0, 120) : "Let AI decide";
     const pieces = Array.isArray(body.pieces) ? body.pieces as ClosetPiece[] : [];
     if (!anchorId || pieces.length < 2 || pieces.length > 80) {
       return NextResponse.json({ error: "Choose a wardrobe piece and make sure your closet has at least one other item to style with it." }, { status: 400 });
@@ -68,7 +68,7 @@ export async function POST(request: Request) {
         type: "input_text",
         text: `You are a thoughtful, practical personal fashion stylist. Build exactly FOUR distinct, wearable outfit plans using ONLY the user's real wardrobe items listed below. The user has chosen this anchor piece and it MUST appear in every plan: ${JSON.stringify({ id: anchor.id, name: anchor.name, category: anchor.category, type: anchor.subcategory, color: anchor.color })}. Style direction requested: ${mood}. Closet catalog with exact valid IDs: ${JSON.stringify(catalog)}.
 
-Look at the attached wardrobe photos in the same order as the catalog. Each image corresponds to the catalog entry at the same index. Use the actual visible garment details and catalog metadata together. Do not invent, rename, or request items that are not in the closet. Keep the anchor item in every plan. Build coherent outfits from complementary colors, silhouettes, proportions, textures and occasion. For a dress, do not add bottoms unless clearly appropriate as a visible layering piece. For tops, choose a bottom. Add shoes and a bag when available; add accessories or outerwear only when they improve the look. Do not force every category into every outfit. Avoid duplicate items from the same category except sensible layering. Each plan should use between 2 and 8 items, including the anchor. Give all four plans meaningfully different style directions when the closet allows (for example clean/minimal, polished/elevated, relaxed/creative). Be realistic and flattering, not trend-chasing.
+Look at the attached wardrobe photos in the same order as the catalog. Each image corresponds to the catalog entry at the same index. Use the actual visible garment details and catalog metadata together. Do not invent, rename, or request items that are not in the closet. Keep the anchor item in every plan. Build coherent outfits from complementary colors, silhouettes, proportions, textures and occasion. For a dress, do not add bottoms unless clearly appropriate as a visible layering piece. For tops, choose a bottom. Add shoes and a bag when available; add accessories or outerwear only when they improve the look. Do not force every category into every outfit. Avoid duplicate items from the same category except sensible layering. Each plan should use as many or as few useful pieces as the look genuinely needs, including the anchor; do not apply an arbitrary item-count cap. Give all four plans meaningfully different style directions when the closet allows. Style names are open-ended: do not restrict yourself to a preset taxonomy. Interpret the requested aesthetic freely, and invent a fitting style direction based on the actual garments. Be realistic and flattering, not trend-chasing.
 
 Return ONLY a JSON object with key "plans", an array of exactly 4 objects. Each object must have: "title" (short outfit name), "style" (2-4 word style direction), "occasion" (one of Everyday, Work, Casual, Travel, Formal, Date, Event), "description" (one concise sentence explaining why the combination works), "itemIds" (array of exact IDs from the catalog, including anchor ID), and "stylingNotes" (one short practical tip). Do not include markdown or any extra keys.`
       },
@@ -92,13 +92,13 @@ Return ONLY a JSON object with key "plans", an array of exactly 4 objects. Each 
     const parsed = JSON.parse(data.output_text || "{}");
     const validOccasions = ["Everyday", "Work", "Casual", "Travel", "Formal", "Date", "Event"];
     const plans = Array.isArray(parsed.plans) ? parsed.plans.slice(0, 4).map((plan: any) => {
-      const itemIds = Array.isArray(plan.itemIds) ? [...new Set(plan.itemIds.filter((id: unknown) => typeof id === "string" && ids.has(id)))].slice(0, 8) : [];
+      const itemIds = Array.isArray(plan.itemIds) ? [...new Set(plan.itemIds.filter((id: unknown) => typeof id === "string" && ids.has(id))) ] : [];
       if (!itemIds.includes(anchorId)) itemIds.unshift(anchorId);
       // If the user owns shoes, every complete styled look should include
       // a footwear option rather than stopping at socks or accessories.
       const shoe = pieces.find(piece => piece.category === "Shoes");
       if (shoe && !itemIds.includes(shoe.id)) {
-        if (itemIds.length >= 8) itemIds.pop();
+        if (itemIds.length >= 20) itemIds.pop();
         itemIds.push(shoe.id);
       }
       return {
@@ -106,7 +106,7 @@ Return ONLY a JSON object with key "plans", an array of exactly 4 objects. Each 
         style: typeof plan.style === "string" ? plan.style.slice(0, 50) : "Personal style",
         occasion: validOccasions.includes(plan.occasion) ? plan.occasion : "Everyday",
         description: typeof plan.description === "string" ? plan.description.slice(0, 240) : "A balanced combination built around your chosen piece.",
-        itemIds: itemIds.slice(0, 8),
+        itemIds,
         stylingNotes: typeof plan.stylingNotes === "string" ? plan.stylingNotes.slice(0, 180) : ""
       };
     }).filter((plan: { itemIds: string[] }) => plan.itemIds.length >= 2) : [];
