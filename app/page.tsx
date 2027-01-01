@@ -248,7 +248,17 @@ export default function Home() {
   async function saveOutfit(){
     if(!supabase||!session?.user)return; const ids=Object.values(selected).filter(Boolean) as string[];
     if(!ids.length){setMessage("Choose at least one piece before saving.");return;}if(!generatedImagePath){setMessage("Generate the AI avatar outfit photo first. Saved looks are always saved with the finished try-on image.");return;}
-    setBusy(true);const {data,error}=await supabase.from("outfits").insert({user_id:session.user.id,name:outfitName,illustration_path:generatedImagePath}).select().single();
+    setBusy(true);setMessage("Your AI stylist is naming this look…");
+    let finalName=outfitName;
+    try{
+      const {data:{session:current}}=await supabase.auth.getSession();
+      const namingResponse=await fetch("/api/style-name",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+current?.access_token},body:JSON.stringify({pieces:ids.map(id=>{const item=items.find(piece=>piece.id===id);return item?{name:item.name,category:item.category,subcategory:item.subcategory,color:item.color}:null;}).filter(Boolean),occasion:eventOccasion})});
+      const namingResult=await namingResponse.json();
+      if(!namingResponse.ok||typeof namingResult.title!=="string"||!namingResult.title.trim())throw new Error(namingResult.error||"The AI could not name this outfit. Please try saving again.");
+      finalName=namingResult.title.trim().slice(0,70);
+      setOutfitName(finalName);
+    }catch(nameError){setMessage(nameError instanceof Error?nameError.message:"Could not generate an outfit name.");setBusy(false);return;}
+    const {data,error}=await supabase.from("outfits").insert({user_id:session.user.id,name:finalName,illustration_path:generatedImagePath}).select().single();
     if(error||!data){setMessage(error?.message||"Could not save look.");setBusy(false);return;}
     const {error:linkError}=await supabase.from("outfit_items").insert(ids.map(wardrobe_item_id=>({outfit_id:data.id,wardrobe_item_id,user_id:session.user.id})));
     if(linkError){await supabase.from("outfits").delete().eq("id",data.id);setMessage(linkError.message);}else{setMessage("Look saved to your collection.");await loadData();}
