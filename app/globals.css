@@ -705,3 +705,11 @@ body{background:#f5f0e8;color:#30231d}
     touch-action: manipulation;
   }
 }
+
+
+/* Custom colour and pattern entry in the wardrobe editor */
+.item-edit-modal .color-picker .custom-color-entry{display:flex;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:12px}
+.item-edit-modal .color-picker .custom-color-entry input{box-sizing:border-box;width:100%;min-width:0;min-height:42px;padding:10px 11px;border:1px solid var(--line);background:#fffdfa;color:var(--ink);font:inherit;font-size:13px}
+.item-edit-modal .color-picker .custom-color-entry button{min-height:42px;padding:9px 13px;white-space:nowrap;font-size:10px}
+.item-edit-modal .color-picker .custom-color-note{margin:9px 0 0;color:#8b765b;font-size:10px;line-height:1.5}
+@media(max-width:600px){.item-edit-modal .color-picker .custom-color-entry{grid-template-columns:minmax(0,1fr) auto;gap:6px}.item-edit-modal .color-picker .custom-color-entry input{min-height:46px;font-size:16px}.item-edit-modal .color-picker .custom-color-entry button{min-height:46px;padding-inline:10px}}
