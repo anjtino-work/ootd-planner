@@ -302,16 +302,18 @@ export default function Home() {
       if(!response.ok)throw new Error(result.error||"Your AI stylist could not build the outfit plans.");
       const plans=Array.isArray(result.plans)?result.plans as StylePlan[]:[];
       if(!plans.length)throw new Error("No complete outfit plans were returned. Try another piece.");
-      setMessage("Your outfit ideas are ready. Preparing avatar previews where possible…");
-      // A single failed image-generation request must never erase the styling ideas.
+      // Show the styling combinations immediately; avatar rendering is a separate,
+      // slower step and must not block the useful outfit ideas from appearing.
+      setStylePlans(plans);
+      setMessage("Your outfit ideas are ready. Preparing avatar previews…");
       const rendered=await Promise.all(plans.map(async(plan,index)=>{
         try{
           const planItems=plan.itemIds.map(id=>items.find(item=>item.id===id)).filter(Boolean) as Item[];
-          const garmentUrls=await Promise.all(planItems.map(async item=>{
+          const garmentUrls=planItems.map(item=>{
             const piece=pieces.find(p=>p.id===item.id);
             if(!piece)throw new Error("Missing photo for "+item.name);
             return piece.imageUrl;
-          }));
+          });
           const previewResponse=await fetch("/api/try-on",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+current?.access_token},body:JSON.stringify({personImageUrl:person.signedUrl,garmentImageUrls:garmentUrls,measurements:avatar,hairstyle})});
           const preview=await previewResponse.json();
           if(!previewResponse.ok)throw new Error(preview.error||"Could not render look "+(index+1)+".");
@@ -321,17 +323,18 @@ export default function Home() {
           const {error:uploadError}=await supabase!.storage.from("wardrobe").upload(path,file,{contentType:"image/png",upsert:false});
           if(uploadError)throw new Error("Could not save look "+(index+1)+": "+uploadError.message);
           const {data:saved}=await supabase!.storage.from("wardrobe").createSignedUrl(path,3600);
-          return {...plan,previewUrl:saved?.signedUrl,previewPath:path};
+          const updated={...plan,previewUrl:saved?.signedUrl,previewPath:path};
+          setStylePlans(current=>current.map((entry,i)=>i===index?updated:entry));
+          return updated;
         }catch(previewError){
           console.warn("Stylist preview failed for look "+(index+1),previewError);
           return {...plan,previewError:previewError instanceof Error?previewError.message:"Avatar preview unavailable"};
         }
       }));
-      setStylePlans(rendered);
       const ready=rendered.filter(plan=>plan.previewUrl).length;
       setMessage(ready===rendered.length
         ? "Your outfit ideas and avatar previews are ready."
-        : "Your outfit ideas are ready. "+ready+" of "+rendered.length+" avatar previews loaded; you can still wear or save the styling combinations.");
+        : "Your outfit ideas are ready. "+ready+" of "+rendered.length+" avatar previews loaded; you can still wear the styling combinations.");
     }catch(err){setMessage(err instanceof Error?err.message:"AI styling failed.");}
     finally{setStyling(false);}
   }
