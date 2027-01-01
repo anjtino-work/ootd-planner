@@ -405,3 +405,69 @@ button,.upload-button{touch-action:manipulation}
 .stylist-plan-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .stylist-plan-actions button{display:flex;align-items:center;gap:5px}
 @media(max-width:600px){.saved-style-grid{grid-template-columns:1fr}.stylist-plan-actions{justify-content:flex-start;margin-top:8px}.stylist-plan-top{flex-wrap:wrap}}
+
+
+/* iPhone 13 / mobile browser modal usability */
+@media (max-width: 600px) {
+  /* Keep modal layers above the fixed bottom navigation. */
+  .modal-backdrop {
+    z-index: 50;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    height: 100%;
+    min-height: 100%;
+    padding: env(safe-area-inset-top) 0 0;
+    overscroll-behavior: contain;
+  }
+
+  /* Use the visible mobile viewport and allow reliable touch scrolling. */
+  .item-edit-modal,
+  .stylist-modal,
+  .event-modal {
+    box-sizing: border-box;
+    max-height: calc(100dvh - env(safe-area-inset-top) - 8px);
+    max-height: calc(100svh - env(safe-area-inset-top) - 8px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    padding-bottom: calc(22px + env(safe-area-inset-bottom));
+  }
+
+  /* Keep Save reachable while the longer edit form is being scrolled. */
+  .item-edit-modal .item-edit-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    padding: 12px 0 calc(10px + env(safe-area-inset-bottom));
+    margin: 16px 0 calc(-10px - env(safe-area-inset-bottom));
+    background: #fffdfa;
+    border-top: 1px solid var(--line);
+  }
+
+  .item-edit-modal .item-edit-actions button {
+    min-height: 44px;
+  }
+
+  /* Keep the AI generation action above the phone's home-indicator area. */
+  .stylist-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    justify-content: stretch;
+    padding: 12px 0 calc(10px + env(safe-area-inset-bottom));
+    margin: 16px 0 calc(-10px - env(safe-area-inset-bottom));
+    background: #fffdfa;
+    border-top: 1px solid var(--line);
+  }
+
+  .stylist-footer button {
+    width: 100%;
+    min-height: 46px;
+  }
+}
