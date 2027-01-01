@@ -256,16 +256,10 @@ export default function Home() {
   async function saveOutfit(){
     if(!supabase||!session?.user)return; const ids=Object.values(selected).filter(Boolean) as string[];
     if(!ids.length){setMessage("Choose at least one piece before saving.");return;}if(!generatedImagePath){setMessage("Generate the AI avatar outfit photo first. Saved looks are always saved with the finished try-on image.");return;}
-    setBusy(true);setMessage("Your AI stylist is naming this look…");
-    let finalName=outfitName;
-    try{
-      const {data:{session:current}}=await supabase.auth.getSession();
-      const namingResponse=await fetch("/api/style-name",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+current?.access_token},body:JSON.stringify({pieces:ids.map(id=>{const item=items.find(piece=>piece.id===id);return item?{name:item.name,category:item.category,subcategory:item.subcategory,color:item.color}:null;}).filter(Boolean),occasion:eventOccasion})});
-      const namingResult=await namingResponse.json();
-      if(!namingResponse.ok||typeof namingResult.title!=="string"||!namingResult.title.trim())throw new Error(namingResult.error||"The AI could not name this outfit. Please try saving again.");
-      finalName=namingResult.title.trim().slice(0,70);
-      setOutfitName(finalName);
-    }catch(nameError){setMessage(nameError instanceof Error?nameError.message:"Could not generate an outfit name.");setBusy(false);return;}
+    setBusy(true);setMessage("Saving your look…");
+    // Keep saving local and immediate; do not spend an additional AI request on a title.
+    const finalName=outfitName.trim().slice(0,70)||ids.map(id=>items.find(piece=>piece.id===id)?.name).filter(Boolean).slice(0,2).join(" & ")||"My outfit";
+    setOutfitName(finalName);
     const {data,error}=await supabase.from("outfits").insert({user_id:session.user.id,name:finalName,illustration_path:generatedImagePath}).select().single();
     if(error||!data){setMessage(error?.message||"Could not save look.");setBusy(false);return;}
     const {error:linkError}=await supabase.from("outfit_items").insert(ids.map(wardrobe_item_id=>({outfit_id:data.id,wardrobe_item_id,user_id:session.user.id})));
@@ -286,17 +280,15 @@ export default function Home() {
     if(items.length<2){setMessage("Add at least one other wardrobe piece so your stylist can build complete looks around this item.");return;}
     setStyling(true);setStylePlans([]);setStylingItem(anchor);setStylistOpen(true);setMessage("");
     try{
-      const pieces=await Promise.all(items.map(async item=>{
-        const {data,error}=await supabase!.storage.from("wardrobe").createSignedUrl(item.original_path,600);
-        if(error||!data?.signedUrl)throw new Error("Could not access "+item.name+". Refresh your closet and try again.");
-        return {id:item.id,name:item.name,category:item.category,subcategory:item.subcategory,color:item.color,imageUrl:data.signedUrl};
-      }));
+      // Use the metadata already saved in My Closet. Styling no longer re-uploads garment photos.
+      const pieces=items.map(item=>({id:item.id,name:item.name,category:item.category,subcategory:item.subcategory,color:item.color}));
       const {data:{session:current}}=await supabase.auth.getSession();
-      const response=await fetch("/api/style-plan",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+current?.access_token},body:JSON.stringify({anchorId:anchor.id,mood:styleMood,pieces})});
+      if(!current?.access_token)throw new Error("Your session has expired. Please sign in again.");
+      const response=await fetch("/api/style-plan",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+current.access_token},body:JSON.stringify({anchorId:anchor.id,mood:styleMood,pieces})});
       const result=await response.json();
       if(!response.ok)throw new Error(result.error||"Your AI stylist could not build the outfit plans.");
       const plans=Array.isArray(result.plans)?result.plans as StylePlan[]:[];
-      if(plans.length!==18)throw new Error("The stylist did not return all 18 outfit combinations. Please try again.");
+      if(plans.length!==18)throw new Error("The stylist did not return all 18 outfit combinations. Please try again once.");
       setStylePlans(plans);
       setMessage("Your "+anchor.name+" is the anchor in all 18 outfit ideas — two for each style category.");
     }catch(error){setMessage(error instanceof Error?error.message:"Your AI stylist could not build the outfit ideas.");}
