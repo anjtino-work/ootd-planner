@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser, supabaseConfigured } from "@/lib/supabase";
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Heart, LayoutGrid, LogOut, Plus, Search, Shirt, Sparkles, Trash2, UploadCloud, WandSparkles } from "lucide-react";
 
@@ -37,11 +37,14 @@ export default function Home() {
   const [subcategoryFilter,setSubcategoryFilter]=useState("All"),[colorFilter,setColorFilter]=useState("All"),[styleFilter,setStyleFilter]=useState("All");
   const [stylingItem,setStylingItem]=useState<Item|null>(null),[stylePlans,setStylePlans]=useState<StylePlan[]>([]),[styling,setStyling]=useState(false),[styleMood,setStyleMood]=useState("Let AI decide"),[savedStyleFilter,setSavedStyleFilter]=useState("All");
   const [styleAnalyzingId,setStyleAnalyzingId]=useState<string|null>(null);
+  const [pendingDelete,setPendingDelete]=useState<{item:Item;wasSelected:boolean}|null>(null);
+  const deleteTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const supabase=useMemo(()=>supabaseConfigured()?supabaseBrowser():null,[]);
   const signedIn=Boolean(session?.user);
 
   useEffect(()=>{ if(!supabase)return; supabase.auth.getSession().then(({data})=>setSession(data.session)); const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,next)=>setSession(next)); return()=>subscription.unsubscribe(); },[supabase]);
   useEffect(()=>{ if(signedIn) void loadData(); },[signedIn]);
+  useEffect(()=>()=>{if(deleteTimer.current)clearTimeout(deleteTimer.current);},[]);
   async function loadData(){
     if(!supabase)return; setBusy(true);
     const [i,o,e,a,links]=await Promise.all([
@@ -352,8 +355,35 @@ export default function Home() {
     setSelected(next);setOutfitName(plan.title);setGeneratedImageUrl(plan.previewUrl||null);setGeneratedImagePath(plan.previewPath||null);
     setStylingItem(null);setTab("room");setMessage("Your stylist's "+plan.style.toLowerCase()+" look is ready on your avatar in the Dressing Room.");
   }
+  async function finalizePendingDelete(item:Item){
+    if(!supabase)return;
+    const {error}=await supabase.from("wardrobe_items").delete().eq("id",item.id);
+    if(error){setItems(v=>v.some(x=>x.id===item.id)?v:[item,...v]);setMessage("The piece could not be deleted, so it has been restored: "+error.message);return;}
+    const {error:storageError}=await supabase.storage.from("wardrobe").remove([item.original_path]);
+    setMessage(storageError?"The wardrobe record was deleted, but its photo could not be removed from storage: "+storageError.message:"Piece permanently deleted.");
+  }
   async function deleteItem(item:Item){
-    if(!supabase)return;setBusy(true);await supabase.from("wardrobe_items").delete().eq("id",item.id);await supabase.storage.from("wardrobe").remove([item.original_path]);setItems(v=>v.filter(x=>x.id!==item.id));setSelected(v=>{const next={...v};if(next[item.category]===item.id)delete next[item.category];return next;});setBusy(false);
+    if(!supabase)return;
+    if(deleteTimer.current&&pendingDelete){clearTimeout(deleteTimer.current);deleteTimer.current=null;await finalizePendingDelete(pendingDelete.item);}
+    const wasSelected=selected[item.category]===item.id;
+    setItems(v=>v.filter(x=>x.id!==item.id));
+    setSelected(v=>{const next={...v};if(next[item.category]===item.id)delete next[item.category];return next;});
+    setPendingDelete({item,wasSelected});
+    setMessage(item.name+" was removed from your closet.");
+    deleteTimer.current=setTimeout(()=>{
+      deleteTimer.current=null;
+      setPendingDelete(current=>{if(current?.item.id===item.id){void finalizePendingDelete(item);return null;}return current;});
+    },8000);
+  }
+  function undoDelete(){
+    if(!pendingDelete)return;
+    if(deleteTimer.current)clearTimeout(deleteTimer.current);
+    deleteTimer.current=null;
+    const {item,wasSelected}=pendingDelete;
+    setItems(v=>v.some(x=>x.id===item.id)?v:[item,...v]);
+    if(wasSelected)setSelected(v=>v[item.category]?v:{...v,[item.category]:item.id});
+    setPendingDelete(null);
+    setMessage("Restored "+item.name+" with its original photo and saved details.");
   }
   async function toggleFavorite(item:Item){
     if(!supabase)return;await supabase.from("wardrobe_items").update({is_favorite:!item.is_favorite}).eq("id",item.id);setItems(v=>v.map(x=>x.id===item.id?{...x,is_favorite:!x.is_favorite}:x));
@@ -372,7 +402,7 @@ export default function Home() {
     <header className="topbar"><a className="wordmark" href="#" onClick={e=>{e.preventDefault();setTab("room")}}>THE <i>LOOKBOOK</i></a><div className="top-actions"><span className="user-email">{session.user.email}</span><button className="icon-button" title="Sign out" onClick={()=>supabase?.auth.signOut()}><LogOut size={17}/></button></div></header>
     <div className="page-wrap"><aside className="sidebar"><div className="side-intro"><span className="eyebrow">YOUR PERSONAL WARDROBE</span><h2>Wear what<br/><i>feels like you.</i></h2><p>A little space to collect, combine and plan the pieces you love.</p></div><nav><button className={tab==="room"?"active":""} onClick={()=>setTab("room")}><WandSparkles/> Dressing room</button><button className={tab==="closet"?"active":""} onClick={()=>setTab("closet")}><Shirt/> My closet <small>{items.length}</small></button><button className={tab==="planner"?"active":""} onClick={()=>setTab("planner")}><CalendarDays/> Outfit planner</button><button className={tab==="saved"?"active":""} onClick={()=>setTab("saved")}><Heart/> Saved looks <small>{outfits.length}</small></button><button className={tab==="avatar"?"active":""} onClick={()=>setTab("avatar")}><Sparkles/> My avatar</button></nav><div className="sidebar-note"><Sparkles size={15}/><span>Your style, one thoughtful outfit at a time.</span></div></aside>
     <section className="content">
-      {message&&<div className="toast" role="status">{message}<button onClick={()=>setMessage("")}>×</button></div>}
+      {message&&<div className="toast" role="status"><span>{message}</span><div className="toast-actions">{pendingDelete&&<button type="button" className="toast-undo" onClick={undoDelete}>Undo</button>}<button type="button" aria-label="Dismiss notification" onClick={()=>setMessage("")}>×</button></div></div>}
       {tab==="room"&&<><div className="section-heading"><div><span className="eyebrow">THE DAILY EDIT</span><h1>Dressing <i>room</i></h1><p>Build a look from the pieces you already own.</p></div><div className="room-actions"><button className="outline" onClick={()=>setTab("avatar")}>Customize avatar</button><button className="outline" onClick={()=>{setSelected({});setGeneratedImageUrl(null);setGeneratedImagePath(null);setMessage("Your outfit selection has been reset.");}}>Reset look</button></div></div>
         <div className="studio"><div className="studio-art"><div className="art-topline"><span>LOOK NO. 001</span><span>YOUR STYLE CANVAS</span></div><div className="canvas-empty">{generatedImageUrl?<img className="generated-look" src={generatedImageUrl} alt="AI-generated outfit preview"/>:avatarImageUrl?<img className="avatar-full-reference dressing-avatar" src={avatarImageUrl} alt="Your full-body avatar in the dressing room"/>:<><div className="canvas-mark"><Sparkles size={26}/></div><h3>Your next look<br/><i>starts here.</i></h3><p>Select pieces from your wardrobe to compose an outfit.</p><div className="selected-chips">{selectedItems.length?selectedItems.map(x=><span key={x.id}>{x.name}</span>):<span>YOUR OUTFIT PREVIEW</span>}</div></>}</div><div className="art-foot"><span>THE LOOKBOOK</span><span>01 / PERSONAL STYLE</span></div></div>
           <div className="studio-controls"><div className="hairstyle-panel"><div className="hairstyle-heading"><span className="eyebrow">HAIR STUDIO</span><span>YOUR STYLE, YOUR WAY</span></div><p>Choose a polished straight-hair look. No curls or waves.</p><div className="hairstyle-options">{hairstyleOptions.map(option=><button type="button" key={option.value} className={hairstyle===option.value?"hairstyle-option active":"hairstyle-option"} onClick={()=>{setHairstyle(option.value);setGeneratedImageUrl(null);}}><b>{option.label}</b><small>{option.detail}</small></button>)}</div><small className="hairstyle-note">The loose side strand is kept subtle on the ponytail and bun styles. Your avatar’s face, identity and hair colour stay consistent.</small></div><div className="control-title"><span className="eyebrow">WARDROBE RAIL</span><span>{items.length} PIECES</span></div><div className="category-tabs">{categories.map(c=><button key={c} className={activeCategory===c?"chosen":""} onClick={()=>{setActiveCategory(c);setSubcategoryFilter("All");setColorFilter("All");}}>{c}</button>)}</div><div className="rail">{items.filter(x=>x.category===activeCategory).map(item=><button key={item.id} className={"rail-item "+(selected[activeCategory]===item.id?"picked":"")} onClick={()=>{setSelected(v=>({...v,[activeCategory]:item.id}));setGeneratedImageUrl(null);setGeneratedImagePath(null);}}>{item.imageUrl?<img src={item.imageUrl} alt={item.name}/>:<div className="thumb-placeholder"><Shirt/></div>}<span>{item.item_code}</span><b>{item.name}</b>{selected[activeCategory]===item.id&&<em><Check size={12}/></em>}</button>)}{!items.some(x=>x.category===activeCategory)&&<div className="rail-empty"><span>Nothing here just yet.</span><button onClick={()=>setTab("closet")}>Add a piece <ChevronRight size={14}/></button></div>}</div><div className="control-bottom"><span>{selectedItems.length} pieces selected</span><div className="room-primary-actions"><button className="outline" onClick={generateOutfit} disabled={generating||busy}>{generating?"Generating…":"Generate outfit"} <Sparkles size={14}/></button><button className="primary" onClick={saveOutfit} disabled={busy}>Save look <Heart size={15}/></button></div></div><button className="planner-link" onClick={()=>setShowEvent(true)}>Add this look to your planner <ChevronRight size={14}/></button></div></div>
