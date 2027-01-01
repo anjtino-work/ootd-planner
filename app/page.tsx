@@ -279,18 +279,10 @@ export default function Home() {
   async function generateStylePlans(anchor:Item){
     if(!supabase||!session?.user)return;
     if(items.length<2){setMessage("Add at least one more wardrobe piece so your stylist has something to work with.");return;}
-    setStyling(true);setStylePlans([]);setStylingItem(anchor);
+    setStyling(true);setStylePlans([]);setStylingItem(anchor);setMessage("");
     try{
-      let characterPath=avatarImagePath;
-      if(!characterPath){
-        const {data:profile,error}=await supabase.from("avatar_profiles").select("avatar_image_path").maybeSingle();
-        if(error)throw new Error("Could not load your saved avatar: "+error.message);
-        characterPath=profile?.avatar_image_path||null;
-        if(characterPath)setAvatarImagePath(characterPath);
-      }
-      if(!characterPath)throw new Error("Please upload your full-body character image in My Avatar first. Each outfit suggestion will be rendered on that same model.");
-      const {data:person,error:personError}=await supabase.storage.from("wardrobe").createSignedUrl(characterPath,600);
-      if(personError||!person?.signedUrl)throw new Error("Could not access your saved avatar image.");
+      // Outfit combinations are useful even when the avatar image is missing.
+      // Only the optional portrait-rendering step below depends on that image.
       const pieces=await Promise.all(items.map(async item=>{
         const {data,error}=await supabase!.storage.from("wardrobe").createSignedUrl(item.original_path,600);
         if(error||!data?.signedUrl)throw new Error("Could not access "+item.name+". Refresh your closet and try again.");
@@ -305,6 +297,22 @@ export default function Home() {
       // Show the styling combinations immediately; avatar rendering is a separate,
       // slower step and must not block the useful outfit ideas from appearing.
       setStylePlans(plans);
+      let characterPath=avatarImagePath;
+      if(!characterPath){
+        const {data:profile,error}=await supabase.from("avatar_profiles").select("avatar_image_path").maybeSingle();
+        if(error)throw new Error("Your outfit ideas are ready, but the avatar profile could not be loaded: "+error.message);
+        characterPath=profile?.avatar_image_path||null;
+        if(characterPath)setAvatarImagePath(characterPath);
+      }
+      if(!characterPath){
+        setMessage("Your outfit ideas are ready. Add a full-body character image in My Avatar whenever you want the optional previews.");
+        return;
+      }
+      const {data:person,error:personError}=await supabase.storage.from("wardrobe").createSignedUrl(characterPath,600);
+      if(personError||!person?.signedUrl){
+        setMessage("Your outfit ideas are ready, but the avatar photo could not be opened. You can still wear the combinations.");
+        return;
+      }
       setMessage("Your outfit ideas are ready. Preparing avatar previews…");
       const rendered=await Promise.all(plans.map(async(plan,index)=>{
         try{
