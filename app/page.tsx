@@ -185,7 +185,7 @@ export default function Home() {
     finally{setBusy(false);}
   }
   function renameItem(item:Item){setEditingItem(item);setEditName(item.name);setEditColors(parseItemColors(item.color));setEditCustomColor("");setEditCategory(item.category);setEditSubtype(item.subcategory||"Other");}
-  function addCustomColor(){const color=editCustomColor.trim().replace(/\\s+/g," ");if(!color)return;setEditColors(current=>current.some(value=>value.toLowerCase()===color.toLowerCase())?current:[...current,color]);setEditCustomColor("");}
+  function addCustomColor(){const color=editCustomColor.trim().replace(/\s+/g," ");if(!color)return;setEditColors(current=>current.some(value=>value.toLowerCase()===color.toLowerCase())?current:[...current,color]);setEditCustomColor("");}
   async function saveItemDetails(e:React.FormEvent){
     e.preventDefault();if(!supabase||!editingItem)return;
     const name=editName.trim(),color=editColors.join(", "),subcategory=editSubtype.trim();
