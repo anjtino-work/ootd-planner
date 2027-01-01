@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
 export const runtime = "nodejs";
-export const maxDuration = 45;
+export const maxDuration = 60;
 
 type ClosetPiece = { id:string; name:string; category:string; subcategory?:string|null; color?:string|null; imageUrl:string };
 
@@ -26,7 +26,7 @@ export async function POST(request:Request) {
     const body=await request.json();
     const mood=typeof body.mood==="string"?body.mood.slice(0,120):"Let AI decide";
     const pieces=Array.isArray(body.pieces)?body.pieces as ClosetPiece[]:[];
-    if(pieces.length<2||pieces.length>80) return NextResponse.json({error:"Add at least two wardrobe pieces so your stylist can create outfit combinations."},{status:400});
+    if(pieces.length<2||pieces.length>250) return NextResponse.json({error:"Add at least two wardrobe pieces. Your stylist can review up to 250 saved pieces in one session."},{status:400});
     const allowedCategories=["Tops","Bottoms","Dresses","Outerwear","Shoes","Bags","Accessories"];
     const ids=new Set<string>();
     for(const piece of pieces) {
@@ -40,60 +40,40 @@ export async function POST(request:Request) {
           return NextResponse.json({error:"A wardrobe photo could not be verified."},{status:403});
       } catch { return NextResponse.json({error:"A wardrobe photo URL is invalid."},{status:400}); }
     }
+    // Analyze photos in small batches so a large closet never becomes one oversized image request.
+    const batches:ClosetPiece[][]=[];
+    for(let i=0;i<pieces.length;i+=8)batches.push(pieces.slice(i,i+8));
+    const visualResults=await Promise.all(batches.map(async batch=>{
+      const catalog=batch.map(p=>({id:p.id,name:p.name,category:p.category,type:p.subcategory||"unspecified",color:p.color||"unknown"}));
+      const content:any[]=[{type:"input_text",text:"For each wardrobe photo, describe visible silhouette, fabric, formality, colours and details. Return JSON {items:[{id,visualNotes}]}, using only exact IDs from this catalog: "+JSON.stringify(catalog)+". Images follow in catalog order. Do not guess uncertain details."},...batch.map(p=>({type:"input_image",image_url:p.imageUrl,detail:"low"}))];
+      const response=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({model:"gpt-6.3-astra",input:[{role:"user",content}],text:{format:{type:"json_object"}}}),signal:AbortSignal.timeout(48000)});
+      const data=await response.json().catch(()=>null);
+      if(!response.ok)throw new Error(data?.error?.message||"The stylist could not review a batch of wardrobe photos.");
+      const raw=typeof data?.output_text==="string"?data.output_text.trim():"";
+      if(!raw)throw new Error("The stylist returned an incomplete wardrobe-photo analysis. Please try again.");
+      let result:any;try{result=JSON.parse(raw);}catch{throw new Error("The stylist returned unreadable wardrobe-photo details. Please try again.");}
+      return Array.isArray(result.items)?result.items.filter((x:any)=>x&&typeof x.id==="string"&&batch.some(p=>p.id===x.id)&&typeof x.visualNotes==="string").map((x:any)=>({id:x.id,visualNotes:x.visualNotes.slice(0,350)})):[];
+    }));
     const catalog=pieces.map(piece=>({id:piece.id,name:piece.name,category:piece.category,type:piece.subcategory||"unspecified",color:piece.color||"unknown"}));
-    const content:Array<Record<string,unknown>>=[
-      {type:"input_text",text:`You are a thoughtful, practical personal fashion stylist. Review the user's ENTIRE closet catalog and all attached garment photos. Create exactly FOUR distinct, wearable outfit plans using ONLY items in this closet. There is NO selected anchor item: choose the most suitable combinations yourself from everything available. Style direction requested: ${mood}. Closet catalog with exact valid IDs: ${JSON.stringify(catalog)}.
-
-Each image is in the same order as the catalog. Use visible garment details and metadata together. Build coherent outfits using complementary colours, silhouettes, proportions and textures. A normal outfit should include a top and bottom, or a dress, plus shoes when available. Add outerwear, bags, socks and accessories when they improve the outfit. Consider every category in the closet, including shoes and smaller accessories, and do not repeatedly ignore the same categories. Only use items that exist in the catalog. Do not invent missing garments. Avoid duplicate items from the same category except sensible layering. Make four genuinely different combinations and style directions where the available wardrobe allows. Use as many pieces as each look genuinely needs; no arbitrary item-count cap. If the closet is limited, create distinct ways to wear the available pieces rather than refusing.
-
-Return ONLY a JSON object with key "plans", an array of exactly 4 objects. Each object must have "title" (a distinctive editorial outfit name inspired by actual pieces, not generic labels), "style" (2-4 word style direction), "occasion" (one of Everyday, Work, Casual, Travel, Formal, Date, Event), "description" (one concise sentence explaining why the combination works), "itemIds" (array of exact IDs from the catalog), and "stylingNotes" (one short practical tip). Do not include markdown or extra keys.`},
-      ...pieces.map(piece=>({type:"input_image",image_url:piece.imageUrl,detail:"high"}))
-    ];
-    const response=await fetch("https://api.openai.com/v1/responses",{
-      method:"POST",headers:{Authorization:`Bearer ${apiKey}`,"Content-Type":"application/json"},
-      body:JSON.stringify({model:"gpt-6.3-astra",input:[{role:"user",content}],text:{format:{type:"json_object"}}}),
-      signal:AbortSignal.timeout(40000)
-    });
-    const data=await response.json();
-    if(!response.ok) {
-      console.error("OpenAI stylist planning error",data);
-      return NextResponse.json({error:data?.error?.message||"Your AI stylist could not build the outfit plans."},{status:response.status});
-    }
-    const parsed=JSON.parse(data.output_text||"{}");
+    const visualNotes=visualResults.flat();
+    const prompt="You are a practical personal fashion stylist. Review the ENTIRE closet catalog and photo notes. Create exactly FOUR distinct wearable outfits using ONLY exact item IDs. No anchor item; choose from everything. Style direction: "+mood+". Catalog: "+JSON.stringify(catalog)+". Photo notes: "+JSON.stringify(visualNotes)+". Build coherent combinations using colour, silhouette, proportions and texture. Include a top and bottom or a dress, plus shoes when available. Consider outerwear, bags, socks and accessories when useful; do not systematically omit categories. Use saved metadata if a photo note is uncertain. Never invent garments. Avoid duplicate category items except sensible layering. Make four genuinely different combinations where possible. Use as many pieces as each look needs; no arbitrary item-count cap. If the closet is limited, vary combinations rather than refusing. Each look must have at least two pieces. Return ONLY JSON with key plans: exactly four objects with title (distinctive editorial name), style, occasion (Everyday, Work, Casual, Travel, Formal, Date, Event), description, itemIds (exact IDs), stylingNotes.";
+    const response=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{Authorization:"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({model:"gpt-6.3-astra",input:[{role:"user",content:prompt}],text:{format:{type:"json_object"}}}),signal:AbortSignal.timeout(48000)});
+    const data=await response.json().catch(()=>null);
+    if(!response.ok){console.error("OpenAI stylist planning error",data);return NextResponse.json({error:data?.error?.message||"Your AI stylist could not build the outfit plans."},{status:response.status});}
+    const raw=typeof data?.output_text==="string"?data.output_text.trim():"";
+    if(!raw)throw new Error("The AI stylist returned an incomplete response. Please try again.");
+    let parsed:any;try{parsed=JSON.parse(raw);}catch{throw new Error("The AI stylist returned an unreadable response. Please try again.");}
     const validOccasions=["Everyday","Work","Casual","Travel","Formal","Date","Event"];
-    const plans=Array.isArray(parsed.plans)?parsed.plans.slice(0,4).map((plan:any)=>{
-      const itemIds=Array.isArray(plan.itemIds)?[...new Set(plan.itemIds.filter((id:unknown)=>typeof id==="string"&&ids.has(id)))]:[];
-      return {
-        title:typeof plan.title==="string"?plan.title.slice(0,70):"A considered look",
-        style:typeof plan.style==="string"?plan.style.slice(0,50):"Personal style",
-        occasion:validOccasions.includes(plan.occasion)?plan.occasion:"Everyday",
-        description:typeof plan.description==="string"?plan.description.slice(0,240):"A balanced combination from your wardrobe.",
-        itemIds,
-        stylingNotes:typeof plan.stylingNotes==="string"?plan.stylingNotes.slice(0,180):""
-      };
-    }).filter((plan:any)=>plan.itemIds.length>=2):[];
-    const categories=(category:string)=>pieces.filter(piece=>piece.category===category);
-    const tops=categories("Tops"), bottoms=categories("Bottoms"), dresses=categories("Dresses"), shoes=categories("Shoes");
-    const extras=[...categories("Outerwear"),...categories("Bags"),...categories("Accessories")];
-    const fallback=Array.from({length:4},(_,index)=>{
-      const chosen:ClosetPiece[]=[];
-      const add=(piece?:ClosetPiece)=>{if(piece&&!chosen.some(x=>x.id===piece.id))chosen.push(piece);};
-      if(dresses.length) add(dresses[index%dresses.length]);
-      else {add(tops[index%Math.max(1,tops.length)]);add(bottoms[index%Math.max(1,bottoms.length)]);}
-      if(shoes.length)add(shoes[index%shoes.length]);
-      if(extras.length)add(extras[index%extras.length]);
-      if(chosen.length<2) pieces.forEach(piece=>{if(chosen.length<2)add(piece);});
-      const directions=[
-        {title:"The Everyday Edit",style:"Effortless everyday",occasion:"Everyday",tip:"Keep the proportions relaxed and let the main piece lead."},
-        {title:"The Polished Perspective",style:"Modern polished",occasion:"Work",tip:"Use clean lines and a cohesive colour story."},
-        {title:"The Off-Duty Formula",style:"Relaxed contemporary",occasion:"Casual",tip:"Balance a relaxed piece with a more structured one."},
-        {title:"The Evening Point of View",style:"Elevated minimal",occasion:"Event",tip:"Add a refined finishing detail and play with texture."}
-      ][index];
-      return {...directions,description:"A considered combination assembled from pieces already in your closet.",itemIds:chosen.map(x=>x.id),stylingNotes:directions.tip};
-    }).filter(plan=>plan.itemIds.length>=2);
-    const finalPlans=plans.length>=4?plans.slice(0,4):[...plans,...fallback.filter(f=>!plans.some(p=>p.itemIds.length===f.itemIds.length&&p.itemIds.every(id=>f.itemIds.includes(id))))].slice(0,4);
-    if(!finalPlans.length)return NextResponse.json({error:"Your closet needs at least two saved pieces before it can build outfit combinations."},{status:400});
-    return NextResponse.json({plans:finalPlans});
+    const plans=Array.isArray(parsed.plans)?parsed.plans.slice(0,4).map((plan:any)=>({
+      title:typeof plan.title==="string"?plan.title.slice(0,70):"A considered look",
+      style:typeof plan.style==="string"?plan.style.slice(0,50):"Personal style",
+      occasion:validOccasions.includes(plan.occasion)?plan.occasion:"Everyday",
+      description:typeof plan.description==="string"?plan.description.slice(0,240):"A balanced combination from your wardrobe.",
+      itemIds:Array.isArray(plan.itemIds)?[...new Set(plan.itemIds.filter((id:unknown)=>typeof id==="string"&&ids.has(id)))]:[],
+      stylingNotes:typeof plan.stylingNotes==="string"?plan.stylingNotes.slice(0,180):""
+    })).filter((plan:any)=>plan.itemIds.length>=2):[];
+    if(plans.length<4)throw new Error("The stylist could not build four complete combinations from the available closet details. Please try again.");
+    return NextResponse.json({plans});
   } catch(error) {
     console.error("AI stylist planning failed",error);
     const message=error instanceof Error?error.message:"AI styling failed.";
