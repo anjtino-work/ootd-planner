@@ -137,12 +137,17 @@ export default function Home() {
       const blob=await imageResponse.blob();
       const file=new File([blob],item.name+".jpg",{type:blob.type||"image/jpeg"});
       const guess=await classifyItem(file);
-      if(!guess||guess.confidence<0.5)throw new Error("AI could not confidently identify this piece. Try a clearer photo.");
-      const styleTags=guess.styleTags||[];
+      // Style tagging is a best-effort enrichment, not a garment-identification gate.
+      // Keep the saved item and use any useful style labels even when visual confidence is low.
+      const styleTags=guess?.styleTags?.length?guess.styleTags:(item.style_tags||[]);
+      if(!guess&&!styleTags.length){
+        setMessage("I couldn't read enough from this photo to add style tags. Your saved piece and its details are unchanged; you can still use it in full-closet outfit ideas.");
+        return;
+      }
       const {error}=await supabase.from("wardrobe_items").update({style_tags:styleTags}).eq("id",item.id);
       if(error)throw new Error(error.message);
       setItems(v=>v.map(x=>x.id===item.id?{...x,style_tags:styleTags}:x));
-      setMessage(styleTags.length?"Style tags updated: "+styleTags.join(", "):"AI couldn't assign a confident style to this piece.");
+      setMessage(styleTags.length?"Style tags updated: "+styleTags.join(", "):"Your saved piece is ready to be styled from its closet details.");
     }catch(err){setMessage(err instanceof Error?err.message:"Could not analyze this piece.");}
     finally{setStyleAnalyzingId(null);}
   }
