@@ -31,13 +31,21 @@ export async function POST(request: Request) {
       }),
       signal: AbortSignal.timeout(25000)
     });
-    const data = await response.json();
+    const data = await response.json().catch(() => null);
     if (!response.ok) {
       console.error("OpenAI wardrobe recognition error", data);
       return NextResponse.json({ error: data?.error?.message || "Could not recognize this wardrobe photo." }, { status: response.status });
     }
-    const text = data.output_text || "";
-    const parsed = JSON.parse(text);
+    const text = typeof data?.output_text === "string" ? data.output_text.trim() : "";
+    if (!text) {
+      return NextResponse.json({ name: "Wardrobe piece", category: "Tops", subcategory: "Other", color: null, styleTags: [], confidence: 0 });
+    }
+    let parsed: any;
+    try { parsed = JSON.parse(text); }
+    catch {
+      console.warn("OpenAI returned unreadable wardrobe recognition output");
+      return NextResponse.json({ name: "Wardrobe piece", category: "Tops", subcategory: "Other", color: null, styleTags: [], confidence: 0 });
+    }
     const categories = ["Tops", "Bottoms", "Dresses", "Outerwear", "Shoes", "Bags", "Accessories"];
     const category = categories.includes(parsed.category) ? parsed.category : "Tops";
     return NextResponse.json({
