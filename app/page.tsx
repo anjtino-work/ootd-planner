@@ -127,11 +127,6 @@ export default function Home() {
     const batch=Array.from(files);setBusy(true);setMessage("Preparing your wardrobe photos…");
     let succeeded=0,aiCount=0,aiUnavailable=false;const failures:string[]=[];
     try{
-      const counters:Record<Category,number>={Tops:0,Bottoms:0,Dresses:0,Outerwear:0,Shoes:0,Bags:0,Accessories:0};
-      for(const category of categories){
-        const max=items.filter(x=>x.category===category).reduce((n,item)=>Math.max(n,Number(item.item_code.slice(1))||0),0);
-        counters[category]=max+1;
-      }
       for(let index=0;index<batch.length;index++){
         const file=batch[index];
         setMessage("Recognizing piece "+(index+1)+" of "+batch.length+"…");
@@ -143,17 +138,22 @@ export default function Home() {
         const name=guess&&guess.confidence>=0.5?guess.name:file.name.replace(/\.[^.]+$/,"");
         const color=guess?.color||await detectColor(file);
         const subcategory=guess?.subcategory||"Other";
-        const code=prefix[category]+String(counters[category]).padStart(3,"0");
         const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
         const path=session.user.id+"/"+crypto.randomUUID()+"-"+safeName;
         const {error:uploadError}=await supabase.storage.from("wardrobe").upload(path,file,{contentType:file.type,upsert:false});
         if(uploadError){failures.push(file.name+": "+uploadError.message);continue;}
-        const {error:insertError}=await supabase.from("wardrobe_items").insert({user_id:session.user.id,item_code:code,name,category,subcategory,color,original_path:path});
+        const {error:insertError}=await supabase.rpc("add_wardrobe_item",{
+          p_name:name,
+          p_category:category,
+          p_subcategory:subcategory,
+          p_color:color,
+          p_original_path:path
+        });
         if(insertError){
           await supabase.storage.from("wardrobe").remove([path]);
           failures.push(file.name+": "+insertError.message);continue;
         }
-        counters[category]++;succeeded++;
+        succeeded++;
       }
       await loadData();
       setMessage(failures.length
