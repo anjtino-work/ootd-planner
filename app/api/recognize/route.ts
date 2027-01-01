@@ -45,7 +45,7 @@ export async function POST(request: Request) {
       category,
       subcategory: typeof parsed.subcategory === "string" ? parsed.subcategory.slice(0, 40) : "Other",
       color: typeof parsed.color === "string" ? parsed.color.slice(0, 40) : null,
-      styleTags: Array.isArray(parsed.styleTags) ? [...new Set(parsed.styleTags.filter((tag:unknown):tag is string => typeof tag === "string" && ["Casual","Chic","Elegant","Minimalist","Smart Casual","Workwear","Date Night","Streetwear","Creative"].includes(tag))].slice(0,4) : [],
+      styleTags: Array.isArray(parsed.styleTags) ? parsed.styleTags.filter((tag: unknown): tag is string => typeof tag === "string" && ["Casual","Chic","Elegant","Minimalist","Smart Casual","Workwear","Date Night","Streetwear","Creative"].includes(tag)).filter((tag: string, index: number, all: string[]) => all.indexOf(tag) === index).slice(0,4) : [],
       confidence: Math.max(0, Math.min(1, Number(parsed.confidence) || 0))
     });
   } catch (error) {
