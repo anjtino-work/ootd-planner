@@ -289,27 +289,36 @@ export default function Home() {
       if(!response.ok)throw new Error(result.error||"Your AI stylist could not build the outfit plans.");
       const plans=Array.isArray(result.plans)?result.plans as StylePlan[]:[];
       if(!plans.length)throw new Error("No complete outfit plans were returned. Try another piece.");
-      setMessage("Your stylist has the combinations. Now fitting each one on your avatar…");
+      setMessage("Your outfit ideas are ready. Preparing avatar previews where possible…");
+      // A single failed image-generation request must never erase the styling ideas.
       const rendered=await Promise.all(plans.map(async(plan,index)=>{
-        const planItems=plan.itemIds.map(id=>items.find(item=>item.id===id)).filter(Boolean) as Item[];
-        const garmentUrls=await Promise.all(planItems.map(async item=>{
-          const piece=pieces.find(p=>p.id===item.id);
-          if(!piece)throw new Error("Missing photo for "+item.name);
-          return piece.imageUrl;
-        }));
-        const previewResponse=await fetch("/api/try-on",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+current?.access_token},body:JSON.stringify({personImageUrl:person.signedUrl,garmentImageUrls:garmentUrls,measurements:avatar,hairstyle})});
-        const preview=await previewResponse.json();
-        if(!previewResponse.ok)throw new Error(preview.error||"Could not render look "+(index+1)+".");
-        const bytes=Uint8Array.from(atob(preview.imageBase64),c=>c.charCodeAt(0));
-        const file=new File([bytes],"stylist-look-"+Date.now()+"-"+index+".png",{type:"image/png"});
-        const path=session.user.id+"/generated/"+crypto.randomUUID()+"-"+file.name;
-        const {error:uploadError}=await supabase!.storage.from("wardrobe").upload(path,file,{contentType:"image/png",upsert:false});
-        if(uploadError)throw new Error("Could not save look "+(index+1)+": "+uploadError.message);
-        const {data:saved}=await supabase!.storage.from("wardrobe").createSignedUrl(path,3600);
-        return {...plan,previewUrl:saved?.signedUrl,previewPath:path};
+        try{
+          const planItems=plan.itemIds.map(id=>items.find(item=>item.id===id)).filter(Boolean) as Item[];
+          const garmentUrls=await Promise.all(planItems.map(async item=>{
+            const piece=pieces.find(p=>p.id===item.id);
+            if(!piece)throw new Error("Missing photo for "+item.name);
+            return piece.imageUrl;
+          }));
+          const previewResponse=await fetch("/api/try-on",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+current?.access_token},body:JSON.stringify({personImageUrl:person.signedUrl,garmentImageUrls:garmentUrls,measurements:avatar,hairstyle})});
+          const preview=await previewResponse.json();
+          if(!previewResponse.ok)throw new Error(preview.error||"Could not render look "+(index+1)+".");
+          const bytes=Uint8Array.from(atob(preview.imageBase64),c=>c.charCodeAt(0));
+          const file=new File([bytes],"stylist-look-"+Date.now()+"-"+index+".png",{type:"image/png"});
+          const path=session.user.id+"/generated/"+crypto.randomUUID()+"-"+file.name;
+          const {error:uploadError}=await supabase!.storage.from("wardrobe").upload(path,file,{contentType:"image/png",upsert:false});
+          if(uploadError)throw new Error("Could not save look "+(index+1)+": "+uploadError.message);
+          const {data:saved}=await supabase!.storage.from("wardrobe").createSignedUrl(path,3600);
+          return {...plan,previewUrl:saved?.signedUrl,previewPath:path};
+        }catch(previewError){
+          console.warn("Stylist preview failed for look "+(index+1),previewError);
+          return {...plan,previewError:previewError instanceof Error?previewError.message:"Avatar preview unavailable"};
+        }
       }));
       setStylePlans(rendered);
-      setMessage("Four outfit combinations have been fitted on your avatar. Compare the full looks below.");
+      const ready=rendered.filter(plan=>plan.previewUrl).length;
+      setMessage(ready===rendered.length
+        ? "Your outfit ideas and avatar previews are ready."
+        : "Your outfit ideas are ready. "+ready+" of "+rendered.length+" avatar previews loaded; you can still wear or save the styling combinations.");
     }catch(err){setMessage(err instanceof Error?err.message:"AI styling failed.");}
     finally{setStyling(false);}
   }
@@ -370,7 +379,7 @@ export default function Home() {
       <div className="style-filter-chips"><button className={savedStyleFilter==="All"?"active":""} onClick={()=>setSavedStyleFilter("All")}>All</button>{styleCategories.map(category=><button key={category} className={savedStyleFilter===category?"active":""} onClick={()=>setSavedStyleFilter(category)}>{category}</button>)}</div>
       <div className="saved-style-grid">{outfits.filter(o=>(o.occasion||"").startsWith("Style: ")&&(o.itemIds||[]).includes(stylingItem.id)&&(savedStyleFilter==="All"||o.occasion==="Style: "+savedStyleFilter)).map(outfit=><article className="saved-style-card" key={outfit.id}><button type="button" className="saved-style-preview" onClick={()=>wearSavedStyle(outfit)}>{outfit.imageUrl?<img src={outfit.imageUrl} alt={outfit.name}/>:<Sparkles/>}</button><div><b>{outfit.name}</b><small>{(outfit.occasion||"").replace(/^Style:\s*/,"")}</small><button type="button" className="text-button" onClick={()=>wearSavedStyle(outfit)}>Wear this <ChevronRight size={13}/></button></div></article>)}
       {!outfits.some(o=>(o.occasion||"").startsWith("Style: ")&&(o.itemIds||[]).includes(stylingItem.id)&&(savedStyleFilter==="All"||o.occasion==="Style: "+savedStyleFilter))&&<p className="saved-style-empty">No saved ideas in this category yet. Generate a few looks and save the ones you love.</p>}</div></div>
-      <label className="stylist-mood">Style direction<select value={styleMood} onChange={e=>setStyleMood(e.target.value)}><option>Let AI decide</option><option>Minimal and polished</option><option>Feminine and elegant</option><option>Casual and effortless</option><option>Smart casual</option><option>Workwear</option><option>Date night</option><option>Creative and fashion-forward</option></select></label>
+      <label className="stylist-mood">Style direction<input value={styleMood==="Let AI decide"?"":styleMood} onChange={e=>setStyleMood(e.target.value.trim()?e.target.value:"Let AI decide")} placeholder="Any aesthetic, vibe or occasion — or leave blank for AI to decide" maxLength={120}/><small>Try anything: quiet luxury, coquette, old money, street style, romantic minimalism, office siren, or your own idea.</small></label>
       {styling?<div className="stylist-loading"><Sparkles size={24}/><b>Your stylist is checking your closet…</b><span>Matching colours, silhouettes and finishing pieces.</span></div>:stylePlans.length?<div className="stylist-plans">{stylePlans.map((plan,index)=><article className="stylist-plan" key={index}><div className="stylist-plan-top"><div><span className="eyebrow">LOOK 0{index+1} · {getStyleCategory(plan.style).toUpperCase()}</span><h3>{plan.title}</h3><small>{plan.style}</small></div><div className="stylist-plan-actions"><button className="outline" onClick={()=>void saveStylePlan(plan)} disabled={busy||!plan.previewPath}>Save idea <Heart size={13}/></button><button className="primary" onClick={()=>wearStylePlan(plan)}>Wear this <ChevronRight size={14}/></button></div></div><p>{plan.description}</p>{plan.previewUrl?<div className="stylist-plan-model"><img src={plan.previewUrl} alt={plan.title+" shown on your full-body avatar"}/><span>YOUR AVATAR · COMPLETE LOOK</span></div>:<div className="stylist-plan-model-placeholder"><Sparkles size={18}/> Full-body avatar preview unavailable</div>}<div className="stylist-plan-pieces">{plan.itemIds.map(id=>{const piece=items.find(x=>x.id===id);return piece?<span key={id} title={piece.name}>{piece.imageUrl?<img src={piece.imageUrl} alt={piece.name}/>:<Shirt/>}<small>{piece.name}</small></span>:null;})}</div><div className="stylist-tip"><b>Stylist tip</b> {plan.stylingNotes}</div></article>)}</div>:<div className="stylist-loading"><Sparkles size={24}/><b>Ready to style your closet?</b><span>Choose a direction and let AI build four outfits around this piece.</span></div>}
       <div className="stylist-footer"><button className="outline" onClick={()=>void generateStylePlans(stylingItem)} disabled={styling||items.length<2}>{styling?"Styling…":"Generate outfit ideas"} <Sparkles size={14}/></button></div></section></div>}
     {editingItem&&<div className="modal-backdrop item-edit-backdrop" onClick={()=>setEditingItem(null)}><form className="event-modal item-edit-modal" onClick={e=>e.stopPropagation()} onSubmit={saveItemDetails}><button type="button" className="modal-close" onClick={()=>setEditingItem(null)}>×</button><span className="eyebrow">MAKE IT YOURS</span><h2>Edit this <i>piece.</i></h2><div className="item-edit-fields"><label>Item name<input value={editName} onChange={e=>setEditName(e.target.value)} required maxLength={80}/></label><label>Category<select value={editCategory} onChange={e=>{setEditCategory(e.target.value as Category);setEditSubtype("Other");}}>{categories.map(category=><option key={category} value={category}>{category}</option>)}</select></label><fieldset className="color-picker"><legend>Colours <small>Select all that apply</small></legend><div>{Array.from(new Set([...wardrobeColors,...editColors])).map(color=><label key={color}><input type="checkbox" checked={editColors.includes(color)} onChange={e=>setEditColors(v=>e.target.checked?[...v,color]:v.filter(x=>x!==color))}/><span>{color}</span></label>)}</div><div className="custom-color-entry"><input aria-label="Custom colour or pattern" placeholder="Type a colour or pattern (e.g. Sage Green, Camouflage)" value={editCustomColor} onChange={e=>setEditCustomColor(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();addCustomColor();}}}/><button type="button" className="outline" onClick={addCustomColor} disabled={!editCustomColor.trim()}>Add colour</button></div>{editColors.filter(color=>!wardrobeColors.some(preset=>preset.toLowerCase()===color.toLowerCase())).length>0&&<p className="custom-color-note">Custom: {editColors.filter(color=>!wardrobeColors.some(preset=>preset.toLowerCase()===color.toLowerCase())).join(" · ")}</p>}</fieldset><label>Garment type<select value={editSubtype} onChange={e=>setEditSubtype(e.target.value)}>{Array.from(new Set([editSubtype,...subcategoryOptions[editCategory]])).map(type=><option key={type} value={type}>{type}</option>)}</select></label></div><div className="item-edit-actions"><button type="button" className="outline" onClick={()=>setEditingItem(null)}>Cancel</button><button type="submit" className="primary" disabled={busy}>{busy?"Saving…":"Save changes"}</button></div></form></div>}
